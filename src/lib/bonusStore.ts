@@ -6,6 +6,7 @@ import { getCity } from "@/lib/tax";
 import type { Profile, SpecialDeductions } from "@/lib/tax";
 import { SITE } from "./share";
 import { defaultDeductions } from "./store";
+import { activeTaxYear } from "./taxYear";
 
 /** /bonus 页的输入：只关心「月薪 + 年终奖」两个数 */
 export interface BonusInput {
@@ -147,7 +148,7 @@ export function useBonusInput() {
   const [base] = useState(() => {
     const p = readProfile();
     return {
-      year: p?.year && p.year > 2000 ? p.year : new Date().getFullYear(),
+      year: p?.year && p.year > 2000 ? p.year : activeTaxYear(),
       deductions: { ...defaultDeductions(), ...(p?.deductions ?? {}) } as SpecialDeductions,
     };
   });

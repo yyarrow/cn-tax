@@ -3,19 +3,19 @@ import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 import type { ReactNode } from "react";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
+import { TAX_YEAR } from "@/lib/taxYear";
 import "./globals.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "个税规划器 · 2026 个税计算器，算清全年个税、汇算退税、年终奖和期权怎么拿最省",
-    template: "%s · 个税规划器",
+    default: `${TAX_YEAR} 个税计算器：全年到手、汇算退税与年终奖 · ${SITE_NAME}`,
+    template: `%s · ${SITE_NAME}`,
   },
-  description:
-    "免费的 2026 年个人所得税计算器：填工作经历和月薪，自动反推五险一金，逐月看预扣税率跳档，算出汇算清缴退税或补税，对比年终奖单独计税 vs 并入，期权 / RSU 兑现拐点一图看清。数据只存本地，不上传。",
+  description: `免费的 ${TAX_YEAR} 年个人所得税计算器：填工作经历和月薪，自动反推五险一金，逐月看预扣税率跳档，算出汇算清缴退税或补税，对比年终奖单独计税 vs 并入，期权 / RSU 兑现拐点一图看清。数据只存本地，不上传。`,
   keywords: [
     "个税计算器",
-    "2026 个税计算器",
+    `${TAX_YEAR} 个税计算器`,
     "个人所得税计算器",
     "税后工资计算器",
     "年终奖计算器",
@@ -34,13 +34,13 @@ export const metadata: Metadata = {
     type: "website",
     locale: "zh_CN",
     siteName: SITE_NAME,
-    title: "个税规划器 · 2026 个税计算器",
+    title: `${TAX_YEAR} 个税计算器 · ${SITE_NAME}`,
     description: "填工作经历和月薪，算清全年个税、汇算退补、年终奖和期权怎么拿最省。免费，数据不上传。",
-    images: [{ url: "/og.png", width: 1200, height: 630, alt: "个税规划器" }],
+    images: [{ url: "/og.png", width: 1200, height: 630, alt: SITE_NAME }],
   },
   twitter: {
     card: "summary_large_image",
-    title: "个税规划器 · 2026 个税计算器",
+    title: `${TAX_YEAR} 个税计算器 · ${SITE_NAME}`,
     description: "填工作经历和月薪，算清全年个税、汇算退补、年终奖和期权怎么拿最省。",
     images: ["/og.png"],
   },

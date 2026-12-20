@@ -4,9 +4,10 @@ import { ExampleHint } from "./ExampleHint";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { computeAll, getCity } from "@/lib/tax";
 import { currentMonthFor, useProfile } from "@/lib/store";
+import { activeTaxYear, isStaleTaxYear, yearOptions } from "@/lib/taxYear";
 import { scrollToEl } from "@/lib/scroll";
 import { fmtMoney } from "@/lib/format";
-import { Button, Card, CopyButton, Field, Hint, NumberInput, Details, MobileBar } from "./ui";
+import { Button, Card, CopyButton, Field, Hint, Details, MobileBar, Segmented } from "./ui";
 import { buildShareUrl } from "@/lib/share";
 import { AnimatedMoney } from "./AnimatedMoney";
 import { CityPicker } from "./CityPicker";
@@ -29,6 +30,10 @@ export function App() {
   const hasIncome = profile.segments.some((s) => s.monthlySalary > 0);
   const [showReport, setShowReport] = useState(false);
   const [equityExpanded, setEquityExpanded] = useState(false);
+  const [dismissedYearPrompt, setDismissedYearPrompt] = useState(false);
+  const activeYear = activeTaxYear();
+  const showStaleYear = !preview && !dismissedYearPrompt && isStaleTaxYear(profile.year);
+  const yearOpts = yearOptions(profile.year).map((y) => ({ value: String(y), label: `${y} 年` }));
   const hasEquityActivity = profile.equity.events.length > 0 || (profile.equity.plannedExtra ?? 0) > 0;
   const showEquityCard = profile.equity.taxMode !== "unlisted" || result.equity.income > 0;
 
@@ -64,10 +69,23 @@ export function App() {
           </Button>
         </div>
       )}
+      {showStaleYear && (
+        <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-accent/30 bg-accent/10 px-4 py-2.5 text-sm leading-relaxed text-ink">
+          <span className="flex-1">
+            当前显示 {profile.year} 年度数据，已进入 {activeYear} 年，要切换到 {activeYear} 年度吗？
+          </span>
+          <Button variant="primary" onClick={() => patch({ year: activeYear })} className="h-8">
+            切换到 {activeYear}
+          </Button>
+          <Button variant="ghost" onClick={() => setDismissedYearPrompt(true)} className="h-8">
+            暂不
+          </Button>
+        </div>
+      )}
       {showReport && hasIncome && <Report profile={profile} result={result} currentMonth={currentMonth} onClose={() => setShowReport(false)} />}
       <div className="mb-5 flex flex-wrap items-start justify-end gap-2">
         <Field label="纳税年度">
-          <NumberInput value={profile.year} onChange={(year) => patch({ year: Math.round(year) })} className="w-24" min={2019} />
+          <Segmented label="纳税年度" value={String(profile.year)} options={yearOpts} onChange={(v) => patch({ year: Number(v) })} />
         </Field>
         <Field label="工作城市">
           <CityPicker value={profile.cityId} onChange={(id) => setCity(id)} className="w-36" />

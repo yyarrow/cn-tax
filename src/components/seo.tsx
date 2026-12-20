@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
+import { DATA_YEAR, TAX_YEAR } from "@/lib/taxYear";
 import { FeedbackButton } from "./FeedbackButton";
 
 /** 分三组：两个主计算器 / 专题工具 / Offer 对比；桌面端组之间有细分隔线 */
@@ -72,7 +73,7 @@ export function webAppLd(opts?: { name?: string; path?: string; description?: st
     operatingSystem: "Any",
     inLanguage: "zh-CN",
     offers: { "@type": "Offer", price: "0", priceCurrency: "CNY" },
-    description: opts?.description ?? "2026 年个人所得税计算器：全年个税、汇算清缴退税、年终奖单独计税对比、期权 / RSU 兑现规划。",
+    description: opts?.description ?? `${TAX_YEAR} 年个人所得税计算器：全年个税、汇算清缴退税、年终奖单独计税对比、期权 / RSU 兑现规划。`,
   };
 }
 
@@ -132,7 +133,7 @@ export function Article({ title, children, current }: { title: string; children:
       </article>
       <RelatedTools current={current} />
       <footer className="mt-8 space-y-1 text-xs leading-relaxed text-muted">
-        <p>口径：累计预扣法预扣，汇算按全年 6 万减除 + 全年专项附加；年终奖、上市公司股权激励单独计税政策至 2027 年底。社保 / 公积金基数为各城市 2026 年度参考值（更新于 2026-09）。仅供测算，不构成税务建议。</p>
+        <p>口径：累计预扣法预扣，汇算按全年 6 万减除 + 全年专项附加；年终奖、上市公司股权激励单独计税政策至 2027 年底。社保 / 公积金基数为各城市 {DATA_YEAR} 年度参考值（更新于 2026-09）。仅供测算，不构成税务建议。</p>
         {/* 不能用 <p>：反馈按钮里带 <dialog>，放进 <p> 会被解析器截断，造成水合错误 */}
         <div>
           数据只存在你的浏览器里，不上传。有算错或城市数据过期？

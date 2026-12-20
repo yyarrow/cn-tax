@@ -3,7 +3,7 @@ import { OfferClient } from "@/components/OfferClient";
 import { Article, Hero, JsonLd, breadcrumbLd, faqLd } from "@/components/seo";
 import { OfferArticle, faq } from "@/content/offer";
 
-const TITLE = "Offer 税后对比计算器：两份 offer 到手差多少，怎么拆更省";
+const TITLE = "Offer 税后对比计算器：全年到手与总回报对比";
 const DESCRIPTION =
   "填城市、月薪、年终奖、签字费、期权，并排算两三份 offer 的全年到手：差多少一目了然，还给出工资与年终奖怎么拆更省税。";
 
@@ -21,7 +21,7 @@ export default function Page() {
     <>
       <JsonLd data={faqLd(faq)} />
       <JsonLd data={breadcrumbLd([{ name: "个税规划器", path: "/" }, { name: "Offer 对比", path: "/offer" }])} />
-      <Hero title="Offer 税后对比" subtitle="两份 offer 并排算全年到手，看清差多少、怎么拆更省。" current="/offer" />
+      <Hero title="Offer 税后对比" subtitle="多份 Offer 并排算全年到手、公积金与总回报" current="/offer" />
       <OfferClient />
       <Article title="Offer 怎么比：总包相同，到手可能差几万" current="/offer">
         <OfferArticle />

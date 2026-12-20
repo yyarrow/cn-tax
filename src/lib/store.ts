@@ -5,6 +5,7 @@ import type { EquityEvent, EquityPlan, Profile, Segment, SpecialDeductions } fro
 import { getCity } from "@/lib/tax";
 import { uid } from "./format";
 import { consumeSharedProfile } from "./share";
+import { activeTaxYear } from "./taxYear";
 
 const KEY = "cn-tax-profile-v1";
 
@@ -57,9 +58,9 @@ function migrateEquity(raw: unknown): EquityPlan {
   };
 }
 
-export function defaultProfile(): Profile {
+export function defaultProfile(year = activeTaxYear()): Profile {
   return {
-    year: new Date().getFullYear(),
+    year,
     cityId: "beijing",
     segments: [newSegment({ name: "当前公司" })],
     deductions: defaultDeductions(),
@@ -86,12 +87,12 @@ function loadStored(): Profile | null {
 }
 
 /** 初始数据：分享 / Offer 链接带来的只做预览（不落盘），否则读本地存档 */
-function loadInitial(): { profile: Profile; preview: boolean } {
+function loadInitial(defaultYear?: number): { profile: Profile; preview: boolean } {
   if (typeof window !== "undefined") {
     const shared = consumeSharedProfile();
     if (shared) return { profile: normalize(shared), preview: true };
   }
-  return { profile: loadStored() ?? defaultProfile(), preview: false };
+  return { profile: loadStored() ?? defaultProfile(defaultYear), preview: false };
 }
 
 /** 仅在客户端挂载后为 true（服务端渲染时为 false），用于避免 localStorage 造成的 hydration 不一致 */
@@ -104,8 +105,9 @@ export function useHydrated(): boolean {
 }
 
 /** 只能在客户端组件挂载后调用（见 useHydrated） */
-export function useProfile() {
-  const [initial] = useState(loadInitial);
+export function useProfile(opts?: { defaultYear?: number }) {
+  const fallbackYear = opts?.defaultYear;
+  const [initial] = useState(() => loadInitial(fallbackYear));
   const [profile, setProfile] = useState<Profile>(initial.profile);
   /** 预览模式：数据来自链接，不写入本地存档，直到用户点「保留」 */
   const [preview, setPreview] = useState(initial.preview);
@@ -124,9 +126,9 @@ export function useProfile() {
   const keepPreview = useCallback(() => setPreview(false), []);
   /** 放弃预览，换回本地存档 */
   const discardPreview = useCallback(() => {
-    setProfile(loadStored() ?? defaultProfile());
+    setProfile(loadStored() ?? defaultProfile(fallbackYear));
     setPreview(false);
-  }, []);
+  }, [fallbackYear]);
 
   const patch = useCallback((p: Partial<Profile>) => setProfile((prev) => ({ ...prev, ...p })), []);
   const patchSegment = useCallback(
@@ -159,8 +161,8 @@ export function useProfile() {
   );
   const reset = useCallback(() => {
     setPreview(false);
-    setProfile(defaultProfile());
-  }, []);
+    setProfile(defaultProfile(fallbackYear));
+  }, [fallbackYear]);
 
   return useMemo(
     () => ({ profile, ready, preview, keepPreview, discardPreview, patch, setCity, patchSegment, removeSegment, addSegment, patchDeductions, reset, setProfile }),

@@ -315,13 +315,6 @@ export function BonusTool() {
           <Card title="年终奖测算" action={<span className="text-xs text-muted">生成于 {dateText}</span>}>
             {resultsBody()}
           </Card>
-        </div>
-
-        {/* 参考：与输入无关，始终完整显示 */}
-        <div className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-2 lg:self-start">
-          <Card title="陷阱区间" subtitle="单独计税跨档时多发反而少拿；表中行随你的年终奖高亮">
-            {trapTable}
-          </Card>
 
           <Card title="怎么和 HR 说">
             {!analysis ? (
@@ -336,6 +329,13 @@ export function BonusTool() {
                 <CopyButton text={scriptText} label="复制话术" promptLabel="复制这段文字：" className="h-9" />
               </div>
             )}
+          </Card>
+        </div>
+
+        {/* 参考：与输入无关，始终完整显示 */}
+        <div className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-2 lg:self-start">
+          <Card title="陷阱区间" subtitle="单独计税跨档时多发反而少拿；表中行随你的年终奖高亮">
+            {trapTable}
           </Card>
         </div>
       </div>

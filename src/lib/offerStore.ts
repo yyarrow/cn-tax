@@ -6,6 +6,7 @@ import type { OfferInput, Profile, SpecialDeductions } from "@/lib/tax";
 import { uid } from "./format";
 import { consumeSharedOffers } from "./share";
 import { defaultDeductions } from "./store";
+import { activeTaxYear } from "./taxYear";
 
 const OFFERS_KEY = "cn-tax-offers-v1";
 /** 首页计算器的输入（src/lib/store.ts 的 KEY），只读取用于预填 */
@@ -127,7 +128,7 @@ export function useOffers() {
   const [base] = useState(() => {
     const p = readProfile();
     return {
-      year: p?.year && p.year > 2000 ? p.year : new Date().getFullYear(),
+      year: p?.year && p.year > 2000 ? p.year : activeTaxYear(),
       deductions: { ...defaultDeductions(), ...(p?.deductions ?? {}) } as SpecialDeductions,
     };
   });

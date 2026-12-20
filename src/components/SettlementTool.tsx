@@ -5,10 +5,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { MONTH_NAMES, computeAll, getCity, sadMonthly } from "@/lib/tax";
 import type { Profile } from "@/lib/tax";
 import { currentMonthFor, useProfile } from "@/lib/store";
+import { settlementYearFor, yearOptions } from "@/lib/taxYear";
 import { scrollToEl } from "@/lib/scroll";
 import { fmtMoney } from "@/lib/format";
 import { SITE, buildShareUrl } from "@/lib/share";
-import { Button, Card, CopyButton, Field, MobileBar, NumberInput } from "./ui";
+import { Button, Card, CopyButton, Field, MobileBar, Segmented } from "./ui";
 import { AnimatedMoney } from "./AnimatedMoney";
 import { CityPicker } from "./CityPicker";
 import { ShareModal } from "./ShareModal";
@@ -91,7 +92,11 @@ const STEPS = [
 ];
 
 export function SettlementTool() {
-  const { profile, ready, preview, keepPreview, discardPreview, patch, setCity, patchSegment, removeSegment, addSegment, patchDeductions, reset } = useProfile();
+  const targetYear = settlementYearFor();
+  const { profile, ready, preview, keepPreview, discardPreview, patch, setCity, patchSegment, removeSegment, addSegment, patchDeductions, reset } = useProfile({ defaultYear: targetYear });
+  const [dismissedYearPrompt, setDismissedYearPrompt] = useState(false);
+  const showYearPrompt = !preview && !dismissedYearPrompt && profile.year !== targetYear;
+  const yearOpts = yearOptions(profile.year).map((y) => ({ value: String(y), label: `${y} 年` }));
   const currentMonth = currentMonthFor(profile.year);
   const result = useMemo(() => computeAll(profile, currentMonth), [profile, currentMonth]);
   const city = getCity(profile.cityId);
@@ -241,6 +246,22 @@ export function SettlementTool() {
         </div>
       )}
 
+      {showYearPrompt && (
+        <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-accent/30 bg-accent/10 px-4 py-2.5 text-sm leading-relaxed text-ink">
+          <span className="flex-1">
+            {profile.year > targetYear
+              ? `当前为 ${targetYear} 年度汇算季（${targetYear + 1} 年 3–6 月办理），要切到 ${targetYear} 年度吗？`
+              : `当前显示 ${profile.year} 年度，要切换到 ${targetYear} 年度汇算吗？`}
+          </span>
+          <Button variant="primary" onClick={() => patch({ year: targetYear })} className="h-8">
+            切到 {targetYear}
+          </Button>
+          <Button variant="ghost" onClick={() => setDismissedYearPrompt(true)} className="h-8">
+            暂不
+          </Button>
+        </div>
+      )}
+
       {showShare && (
         <ShareModal
           title={`${profile.year} 年汇算清缴预估`}
@@ -254,8 +275,8 @@ export function SettlementTool() {
       )}
 
       <div className="mb-5 flex flex-wrap items-start justify-end gap-2">
-        <Field label="纳税年度">
-          <NumberInput value={profile.year} onChange={(year) => patch({ year: Math.round(year) })} className="w-24" min={2019} />
+        <Field label="汇算年度">
+          <Segmented label="汇算年度" value={String(profile.year)} options={yearOpts} onChange={(v) => patch({ year: Number(v) })} />
         </Field>
         <Field label="工作城市">
           <CityPicker value={profile.cityId} onChange={(id) => setCity(id)} className="w-36" />

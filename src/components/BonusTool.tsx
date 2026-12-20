@@ -15,6 +15,7 @@ import { AnimatedMoney } from "./AnimatedMoney";
 import { SplitBar } from "./SplitBar";
 import { CityPicker } from "./CityPicker";
 import { ShareModal } from "./ShareModal";
+import { BonusTrapChart } from "./BonusTrapChart";
 
 /** 陷阱区间表：区间下限的税额，以及刚过下限时最多少拿多少（多发 1 分钱的代价） */
 function trapRows() {
@@ -143,13 +144,14 @@ export function BonusTool() {
         </div>
       </section>
 
-      {/* 2. 陷阱检查 */}
-      <section className="py-4">
-        <h3 className="text-sm font-semibold text-ink">陷阱检查</h3>
+      {/* 2. 陷阱检查与断崖曲线 */}
+      <section className="space-y-3 py-4">
+        <h3 className="text-sm font-semibold text-ink">陷阱区间与到手曲线</h3>
+        <BonusTrapChart bonus={input.bonus} onChangeBonus={staticMode ? undefined : (bonus) => patch({ bonus })} staticMode={staticMode} />
         {!hasBonus ? (
-          <p className="mt-2 text-sm leading-relaxed text-muted">填上年终奖，这里会告诉你有没有落在「多发一点、到手反而变少」的陷阱区间。</p>
+          <p className="text-sm leading-relaxed text-muted">填上年终奖或拖动上方曲线，看看有没有落在「多发反而少拿」的陷阱区间。</p>
         ) : trap ? (
-          <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
             <span className="flex items-start gap-2 text-sm leading-relaxed text-ink">
               <span className="mt-1.5 inline-block h-2 w-2 shrink-0 rounded-full bg-danger" aria-hidden="true" />
               <span className="tabular-nums">
@@ -164,7 +166,7 @@ export function BonusTool() {
             )}
           </div>
         ) : (
-          <p className="mt-2 text-sm tabular-nums text-muted">
+          <p className="text-sm tabular-nums text-muted">
             不在陷阱区间。{nextLower ? `下一个跳档点 ${fmtMoney(nextLower)}。` : "已在最高档，没有下一个跳档点。"}
           </p>
         )}
@@ -269,10 +271,31 @@ export function BonusTool() {
               <Field label="税前月薪">
                 <NumberInput value={input.monthlySalary} onChange={(monthlySalary) => patch({ monthlySalary })} prefix="¥" step={1000} />
               </Field>
-              <Field label="年终奖" hint="按全年一次性奖金计算">
+              <Field label="年终奖" hint="支持 5w / 5万">
                 <NumberInput value={input.bonus} onChange={(bonus) => patch({ bonus })} prefix="¥" step={10000} />
               </Field>
             </div>
+            {input.monthlySalary > 0 && (
+              <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-xs">
+                <span className="text-muted">按月薪快填：</span>
+                {[13, 14, 15, 16].map((n) => {
+                  const val = Math.round(input.monthlySalary * (n - 12));
+                  const on = Math.abs(input.bonus - val) < 1;
+                  return (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => patch({ bonus: val })}
+                      className={`rounded-full border px-2.5 py-0.5 tabular-nums transition-colors duration-(--dur-fast) ${
+                        on ? "border-accent bg-accent/10 font-medium text-accent-text" : "border-line bg-white text-muted hover:border-muted/50 hover:text-ink"
+                      }`}
+                    >
+                      {n} 薪
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             <div className="mt-3">
               <Details summary="工资月数与缴费设置">
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">

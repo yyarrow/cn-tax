@@ -14,26 +14,26 @@ const SITE_NAV = [
   { href: "/offer", label: "Offer 对比", group: 2 },
 ];
 
-/** 全站导航：移动端换行展示全部入口，当前项用强调色下划线标出 */
+/** 全站导航：移动端单行横滑（~44px），桌面端分三组并带细分隔线 */
 function SiteNav({ current }: { current?: string }) {
   return (
     <nav
       aria-label="站点导航"
-      className="mt-4 grid grid-cols-3 border-b border-line text-sm sm:block"
+      className="no-scrollbar mt-3 flex items-center gap-5 overflow-x-auto whitespace-nowrap border-b border-line text-sm sm:block"
     >
       {SITE_NAV.map((n, i) => {
         const active = n.href === current;
         const newGroup = i > 0 && SITE_NAV[i - 1].group !== n.group;
         return (
           <Fragment key={n.href}>
-          {newGroup && <span aria-hidden="true" className="mr-6 hidden h-3.5 w-px translate-y-0.5 bg-line align-middle sm:inline-block" />}
-          <Link
-            href={n.href}
-            aria-current={active ? "page" : undefined}
-            className={`inline-flex min-h-11 items-center justify-center border-b-2 py-2 transition-colors duration-(--dur-fast) active:bg-ink/5 sm:mr-6 sm:inline-block sm:min-h-0 sm:last:mr-0 ${active ? "border-accent font-semibold text-ink" : "border-transparent text-muted hover:text-ink"}`}
-          >
-            {n.label}
-          </Link>
+            {newGroup && <span aria-hidden="true" className="mr-6 hidden h-3.5 w-px translate-y-0.5 bg-line align-middle sm:inline-block" />}
+            <Link
+              href={n.href}
+              aria-current={active ? "page" : undefined}
+              className={`inline-flex min-h-10 shrink-0 items-center justify-center border-b-2 py-2 transition-colors duration-(--dur-fast) active:bg-ink/5 sm:mr-6 sm:inline-block sm:min-h-0 sm:last:mr-0 ${active ? "border-accent font-semibold text-ink" : "border-transparent text-muted hover:text-ink"}`}
+            >
+              {n.label}
+            </Link>
           </Fragment>
         );
       })}

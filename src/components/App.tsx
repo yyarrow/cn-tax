@@ -8,7 +8,7 @@ import { useClientToday } from "@/lib/clientStore";
 import { activeTaxYear, isStaleTaxYear, yearOptions } from "@/lib/taxYear";
 import { scrollToEl } from "@/lib/scroll";
 import { fmtMoney } from "@/lib/format";
-import { Button, Card, CopyButton, Field, Hint, Details, MobileBar, Segmented } from "./ui";
+import { Button, Card, CopyButton, Field, Hint, Details, MobileBar, NumberInput, Segmented } from "./ui";
 import { buildShareUrl } from "@/lib/share";
 import { AnimatedMoney } from "./AnimatedMoney";
 import { CityPicker } from "./CityPicker";
@@ -34,6 +34,29 @@ export function App() {
   const [showReport, setShowReport] = useState(false);
   const [equityExpanded, setEquityExpanded] = useState(false);
   const [dismissedYearPrompt, setDismissedYearPrompt] = useState(false);
+  const [fullMode, setFullMode] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const menuRef = useRef<HTMLDetailsElement>(null);
+
+  const primarySeg = profile.segments[0];
+  const isComplex =
+    profile.segments.length > 1 ||
+    !primarySeg ||
+    primarySeg.startMonth !== 1 ||
+    primarySeg.endMonth !== 12 ||
+    primarySeg.social.mode !== "auto" ||
+    primarySeg.social.housingRate !== undefined ||
+    primarySeg.social.supplementaryHousingRate !== undefined ||
+    primarySeg.social.extraMonthly !== undefined ||
+    !!primarySeg.netSample ||
+    !!primarySeg.firstJobOfYear ||
+    (!!primarySeg.monthOverrides && Object.keys(primarySeg.monthOverrides).length > 0) ||
+    (!!primarySeg.socialOverrides && Object.keys(primarySeg.socialOverrides).length > 0) ||
+    profile.equity.events.length > 0 ||
+    (profile.equity.plannedExtra ?? 0) > 0;
+  const showFull = fullMode || isComplex;
+  const primarySocial = primarySeg ? result.socials[primarySeg.id] : undefined;
+
   const activeYear = activeTaxYear(nowDate);
   const showStaleYear = !preview && !dismissedYearPrompt && isStaleTaxYear(profile.year, nowDate);
   const yearOpts = yearOptions(profile.year, nowDate).map((y) => ({ value: String(y), label: `${y} 年` }));
@@ -86,55 +109,217 @@ export function App() {
         </div>
       )}
       {showReport && hasIncome && <Report profile={profile} result={result} currentMonth={currentMonth} onClose={() => setShowReport(false)} />}
-      <div className="mb-5 flex flex-wrap items-start justify-end gap-2">
-        <Field label="纳税年度">
+      {/* 精简顶栏：左侧城市+年份胶囊，右侧分享报告+更多菜单 */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <CityPicker value={profile.cityId} onChange={(id) => setCity(id)} className="w-32 sm:w-36" ariaLabel="工作城市" />
           <Segmented label="纳税年度" value={String(profile.year)} options={yearOpts} onChange={(v) => patch({ year: Number(v) })} />
-        </Field>
-        <Field label="工作城市">
-          <CityPicker value={profile.cityId} onChange={(id) => setCity(id)} className="w-36" />
-        </Field>
-        <CopyButton text={() => buildShareUrl(profile)} className="mt-5 h-9" />
-        <Button variant="primary" onClick={() => setShowReport(true)} className="mt-5 h-9">
-          分享报告
-        </Button>
-        <Button variant="ghost" onClick={() => confirm("清空所有输入，恢复默认？") && reset()} className="mt-5 h-9">
-          重置
-        </Button>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button variant="primary" onClick={() => setShowReport(true)} className="h-9">
+            分享报告
+          </Button>
+          <details
+            ref={menuRef}
+            className="relative"
+            onToggle={(e) => {
+              if (!e.currentTarget.open) setConfirmReset(false);
+            }}
+          >
+            <summary
+              aria-label="更多操作"
+              className="inline-flex h-9 min-h-11 cursor-pointer list-none items-center justify-center rounded-lg border border-line bg-white px-2.5 text-sm font-medium text-muted hover:bg-paper hover:text-ink sm:min-h-0 [&::-webkit-details-marker]:hidden"
+            >
+              ⋯
+            </summary>
+            <div className="pop-in absolute right-0 top-full z-30 mt-1.5 flex w-40 flex-col gap-1 rounded-xl border border-line bg-white p-1.5 shadow-lg">
+              <CopyButton text={() => buildShareUrl(profile)} variant="ghost" className="w-full justify-start" />
+              <Button
+                variant={confirmReset ? "danger" : "ghost"}
+                className="w-full justify-start"
+                onClick={() => {
+                  if (!confirmReset) {
+                    setConfirmReset(true);
+                    return;
+                  }
+                  reset();
+                  setFullMode(false);
+                  setConfirmReset(false);
+                  if (menuRef.current) menuRef.current.open = false;
+                }}
+              >
+                {confirmReset ? "确认清空？" : "重置数据"}
+              </Button>
+            </div>
+          </details>
+        </div>
       </div>
 
       <ExampleHint storageKeys={["cn-tax-profile-v1"]} enabled={!preview} />
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         {/* 输入列 */}
-        <div className="min-w-0 space-y-5" ref={inputsRef}>
-          <Card tone="input" title="1 · 工作经历" subtitle="按段填税前月薪，没覆盖的月份即空档。" action={<Button onClick={addSegment}>＋ 加一段</Button>}>
-            <Timeline segments={profile.segments} currentMonth={currentMonth} />
-            <div className="mt-4 space-y-3">
-              {profile.segments.map((s, i) => (
-                <SegmentEditor
-                  key={s.id}
-                  seg={s}
-                  index={i}
-                  cityId={profile.cityId}
-                  resolved={result.socials[s.id]}
-                  onChange={(p) => patchSegment(s.id, p)}
-                  onRemove={() => removeSegment(s.id)}
-                  canRemove={profile.segments.length > 1}
-                />
-              ))}
+        <div className="min-w-0 space-y-4" ref={inputsRef}>
+          {!showFull && primarySeg ? (
+            <>
+              <Card tone="input" className="p-4!">
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="税前月薪" hint="支持 2.5w / 3万">
+                    <NumberInput
+                      value={primarySeg.monthlySalary}
+                      onChange={(monthlySalary) => patchSegment(primarySeg.id, { monthlySalary })}
+                      prefix="¥"
+                      step={1000}
+                    />
+                  </Field>
+                  <Field label="年终奖" hint="可选，自动选最省">
+                    <NumberInput
+                      value={primarySeg.bonus}
+                      placeholder="0"
+                      prefix="¥"
+                      step={10000}
+                      onChange={(bonus) =>
+                        patchSegment(primarySeg.id, {
+                          bonus: bonus > 0 ? bonus : undefined,
+                          bonusMonth: bonus > 0 ? (primarySeg.bonusMonth ?? 12) : undefined,
+                        })
+                      }
+                    />
+                  </Field>
+                </div>
+
+                {primarySeg.monthlySalary > 0 && (
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-xs">
+                    <span className="text-muted">年终奖快填：</span>
+                    {[13, 14, 15, 16].map((n) => {
+                      const val = Math.round(primarySeg.monthlySalary * (n - 12));
+                      const on = Math.abs((primarySeg.bonus ?? 0) - val) < 1;
+                      return (
+                        <button
+                          key={n}
+                          type="button"
+                          onClick={() => patchSegment(primarySeg.id, { bonus: val, bonusMonth: 12 })}
+                          className={`rounded-full border px-2.5 py-0.5 tabular-nums transition-colors duration-(--dur-fast) ${
+                            on ? "border-accent bg-accent/10 font-medium text-accent-text" : "border-line bg-white text-muted hover:border-muted/50 hover:text-ink"
+                          }`}
+                        >
+                          {n} 薪
+                        </button>
+                      );
+                    })}
+                    {(primarySeg.bonus ?? 0) > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => patchSegment(primarySeg.id, { bonus: undefined, bonusMonth: undefined })}
+                        className="rounded-full px-2 py-0.5 text-muted hover:text-ink"
+                      >
+                        清零
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2.5 text-xs">
+                  <span className="tabular-nums text-muted">
+                    五险一金 <b className="font-medium text-ink">{primarySocial ? `${fmtMoney(primarySocial.monthly)}/月` : "—"}</b>（{city.name}参考）
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setFullMode(true)}
+                    className="font-medium text-accent-text hover:underline"
+                  >
+                    换过工作 / 工资条反推 ›
+                  </button>
+                </div>
+              </Card>
+
+              {/* 手机首屏即时结论卡：不用划过扣除表单就能在首屏看到结果 */}
+              {hasIncome && (
+                <div className="rounded-2xl bg-ink px-4 py-3.5 text-white lg:hidden">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <div>
+                      <div className="text-xs text-white/70">{profile.year} 年全年到手</div>
+                      <div className="mt-0.5 text-3xl font-semibold tabular-nums">
+                        <AnimatedMoney value={result.annual.netTotal} onDark />
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="inline-flex items-center gap-1.5 text-xs text-white/80">
+                        <span className={`h-1.5 w-1.5 rounded-full ${settlementDot}`} />
+                        {settlementText}
+                      </div>
+                      <div>
+                        <button
+                          type="button"
+                          onClick={scrollToResults}
+                          className="mt-1 text-xs text-white/80 underline underline-offset-2"
+                        >
+                          看逐月明细 ↓
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+            <Card
+              tone="input"
+              title="1 · 工作经历"
+              subtitle="按段填税前月薪，没覆盖的月份即空档。"
+              action={
+                <div className="flex items-center gap-1.5">
+                  {!isComplex && (
+                    <Button variant="ghost" onClick={() => setFullMode(false)}>
+                      精简模式
+                    </Button>
+                  )}
+                  <Button onClick={addSegment}>＋ 加一段</Button>
+                </div>
+              }
+            >
+              <Timeline segments={profile.segments} currentMonth={currentMonth} />
+              <div className="mt-4 space-y-3">
+                {profile.segments.map((s, i) => (
+                  <SegmentEditor
+                    key={s.id}
+                    seg={s}
+                    index={i}
+                    cityId={profile.cityId}
+                    resolved={result.socials[s.id]}
+                    onChange={(p) => patchSegment(s.id, p)}
+                    onRemove={() => removeSegment(s.id)}
+                    canRemove={profile.segments.length > 1}
+                  />
+                ))}
+              </div>
+              {city.note && <p className="mt-3 text-xs text-muted">{city.note}</p>}
+            </Card>
+          )}
+
+          <Card tone="input" id="deductions" className="scroll-mt-6" title={showFull ? "2 · 专项附加扣除" : "专项附加扣除"}>
+            <DeductionsEditor
+              d={profile.deductions}
+              onChange={patchDeductions}
+              taxable={hasIncome ? result.annual.taxable : undefined}
+              rentTierDefault={city.rentTier}
+            />
+          </Card>
+
+          {showFull ? (
+            <Card tone="input" title="3 · 期权 / RSU（可选）" subtitle="选计税方式，填今年已兑现金额。">
+              <Details summary="填写股权激励收入" open={hasEquityActivity}>
+                <EquityEditor plan={profile.equity} onChange={(equity) => patch({ equity })} />
+              </Details>
+            </Card>
+          ) : (
+            <div className="flex items-center justify-between rounded-xl border border-dashed border-line bg-white/60 px-4 py-2.5 text-xs text-muted">
+              <span>需要多段工作、期权 / RSU 或手动调整基数？</span>
+              <button type="button" onClick={() => setFullMode(true)} className="shrink-0 font-medium text-accent-text hover:underline">
+                展开完整模式
+              </button>
             </div>
-            {city.note && <p className="mt-3 text-xs text-muted">{city.note}</p>}
-          </Card>
-
-          <Card tone="input" id="deductions" className="scroll-mt-6" title="2 · 专项附加扣除" subtitle="填写符合条件的扣除项目。">
-            <DeductionsEditor d={profile.deductions} onChange={patchDeductions} />
-          </Card>
-
-          <Card tone="input" title="3 · 期权 / RSU（可选）" subtitle="选计税方式，填今年已兑现金额。">
-            <Details summary="填写股权激励收入" open={hasEquityActivity}>
-              <EquityEditor plan={profile.equity} onChange={(equity) => patch({ equity })} />
-            </Details>
-          </Card>
+          )}
         </div>
 
         {/* 结果列 */}

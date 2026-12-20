@@ -316,8 +316,13 @@ export function SettlementTool() {
             {city.note && <p className="mt-3 text-xs text-muted">{city.note}</p>}
           </Card>
 
-          <Card tone="input" title="专项附加扣除" subtitle="填写符合条件的项目，估算全年应纳税额。">
-            <DeductionsEditor d={profile.deductions} onChange={patchDeductions} />
+          <Card tone="input" title="专项附加扣除">
+            <DeductionsEditor
+              d={profile.deductions}
+              onChange={patchDeductions}
+              taxable={hasIncome ? result.annual.taxable : undefined}
+              rentTierDefault={city.rentTier}
+            />
           </Card>
         </div>
 

@@ -20,7 +20,8 @@ import {
 import { scrollToEl } from "@/lib/scroll";
 import { fmtMoney } from "@/lib/format";
 import { SITE } from "@/lib/share";
-import { ASSUMPTION_PRESETS, DEFAULT_WAGE_GROWTH, MAX_RECORDS, buildPensionShareUrl, todayYM, usePension, type AssumptionPreset, type FlexTier, type PensionMode } from "@/lib/pensionStore";
+import { ASSUMPTION_PRESETS, DEFAULT_WAGE_GROWTH, MAX_RECORDS, buildPensionShareUrl, usePension, type AssumptionPreset, type FlexTier, type PensionMode } from "@/lib/pensionStore";
+import { useClientToday } from "@/lib/clientStore";
 import { Button, Card, CopyButton, Details, Field, Hint, MobileBar, MonthSelect, NumberInput, Segmented, Select, Stat } from "./ui";
 import { AnimatedMoney } from "./AnimatedMoney";
 import { SplitBar } from "./SplitBar";
@@ -110,7 +111,8 @@ const CATEGORY_NAME: Record<PensionCategory, string> = { male: "男", female55: 
 
 export function PensionTool() {
   const { input, patch, patchRecord, addRecord, removeRecord, deductions, fromShare } = usePension();
-  const [today] = useState(todayYM);
+  const clientToday = useClientToday();
+  const today = { year: clientToday.year, month: clientToday.month };
   const [scenarioMode, setScenarioMode] = useState<ScenarioMode>("flex");
   const [showAllRegions, setShowAllRegions] = useState(false);
   // city = 工作城市（现在缴社保的地方），receiveCity = 退休城市
@@ -255,9 +257,8 @@ export function PensionTool() {
     };
   }, []);
 
-  const now = new Date();
-  const dateText = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  const host = typeof window !== "undefined" ? window.location.host : new URL(SITE).host;
+  const dateText = clientToday.dateText;
+  const host = new URL(SITE).host;
 
   const scrollToResults = () => scrollToEl(resultsRef.current);
   const scrollToInputs = () => scrollToEl(inputsRef.current);
@@ -818,7 +819,7 @@ export function PensionTool() {
 
         {/* 结果 */}
         <div className="min-w-0 space-y-4 lg:sticky lg:top-6 lg:self-start" id="results" ref={resultsRef}>
-          <Card title="养老金预估" action={<span className="text-xs text-muted">生成于 {dateText}</span>}>
+          <Card title="养老金预估" action={dateText ? <span className="text-xs text-muted">生成于 {dateText}</span> : undefined}>
             {summaryBody}
             <div className="mt-3">
               <Details summary="养老金是怎么发的？「相当于今天的」是什么意思">

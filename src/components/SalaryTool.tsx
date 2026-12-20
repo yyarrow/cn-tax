@@ -8,6 +8,7 @@ import { scrollToEl } from "@/lib/scroll";
 import { fmtMoney } from "@/lib/format";
 import { SITE, buildShareUrl } from "@/lib/share";
 import { SALARY_SEGMENT_ID, buildSalaryShareUrl, salaryProfile, useSalary, type SalaryMode } from "@/lib/salaryStore";
+import { useClientToday } from "@/lib/clientStore";
 import { Button, Card, CopyButton, Details, Field, Hint, MobileBar, MonthSelect, NumberInput, Segmented } from "./ui";
 import { AnimatedMoney } from "./AnimatedMoney";
 import { SplitBar } from "./SplitBar";
@@ -76,9 +77,8 @@ export function SalaryTool() {
     return () => obs.disconnect();
   }, []);
 
-  const today = new Date();
-  const dateText = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-  const host = typeof window !== "undefined" ? window.location.host : new URL(SITE).host;
+  const { dateText } = useClientToday();
+  const host = new URL(SITE).host;
   const monthName = MONTH_NAMES[input.month - 1];
 
   const scrollToResults = () => scrollToEl(resultsRef.current);
@@ -337,7 +337,7 @@ export function SalaryTool() {
           id="results"
           ref={resultsRef}
         >
-          <Card title={`税后工资 · ${year} 年 ${input.month} 月`} action={<span className="text-xs text-muted">生成于 {dateText}</span>}>
+          <Card title={`税后工资 · ${year} 年 ${input.month} 月`} action={dateText ? <span className="text-xs text-muted">生成于 {dateText}</span> : undefined}>
             {resultsBody()}
           </Card>
         </div>

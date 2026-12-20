@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { OfferClient } from "@/components/OfferClient";
-import { Article, Hero, JsonLd, breadcrumbLd, faqLd } from "@/components/seo";
+import { Article, Hero, JsonLd, breadcrumbLd, faqLd, webAppLd } from "@/components/seo";
 import { OfferArticle, faq } from "@/content/offer";
 
 const TITLE = "Offer 税后对比计算器：全年到手与总回报对比";
@@ -19,6 +19,7 @@ export const metadata: Metadata = {
 export default function Page() {
   return (
     <>
+      <JsonLd data={webAppLd({ name: "Offer 税后对比计算器", path: "/offer", description: DESCRIPTION })} />
       <JsonLd data={faqLd(faq)} />
       <JsonLd data={breadcrumbLd([{ name: "个税规划器", path: "/" }, { name: "Offer 对比", path: "/offer" }])} />
       <Hero title="Offer 税后对比" subtitle="多份 Offer 并排算全年到手、公积金与总回报" current="/offer" />

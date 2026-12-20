@@ -162,6 +162,17 @@ input[type="number"] {
   display: none;
 }
 
+/* 老用户 / 分享链接水合前先藏数值避免闪一下示例，2.5s 纯 CSS 兜底防 JS 异常白屏 */
+[data-restore] [data-v] {
+  visibility: hidden;
+  animation: cn-reveal 0s 2.5s forwards;
+}
+@keyframes cn-reveal {
+  to {
+    visibility: visible;
+  }
+}
+
 /* ---- 动效：只用来回应操作、说明「什么变了」 ---- */
 
 /* 数字变化：短暂的底色提示「这里变了」；.money 自带的负 margin 抵消 padding，不影响排版 */

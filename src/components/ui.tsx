@@ -120,8 +120,10 @@ export function NumberInput({
     setText(formatNumeric(next));
     emit(next);
   };
-  // 金额输入（带 ¥ 前缀）≥ 1 万时，在框内右侧提示几万，方便一眼看清位数；正在输入时收起，把宽度让给数字
-  const unit = prefix === "¥" && !focused ? wanHint(value) : null;
+  // 金额输入（带 ¥ 前缀）支持 w/万/k/千；≥ 1 万时，在框内右侧提示几万，方便一眼看清位数
+  const allowUnit = prefix === "¥";
+  const parsedTyping = allowUnit && focused && /[w万k千]$/.test(text) ? parseNumeric(text) : undefined;
+  const unit = allowUnit ? (focused ? (parsedTyping !== undefined ? `= ${parsedTyping.toLocaleString("zh-CN")}` : null) : wanHint(value)) : null;
   return (
     <div
       className={`${numberShellCls} ${dense ? numberShellDense : numberShellSize} ${disabled ? "bg-paper text-muted" : ""} ${className}`}
@@ -137,6 +139,7 @@ export function NumberInput({
       {prefix && <span className="shrink-0 text-sm text-muted">{prefix}</span>}
       <input
         ref={inputRef}
+        data-v=""
         type="text"
         inputMode="decimal"
         autoComplete="off"
@@ -175,7 +178,7 @@ export function NumberInput({
           }
         }}
         onChange={(e) => {
-          const clean = sanitizeNumeric(e.target.value);
+          const clean = sanitizeNumeric(e.target.value, { allowUnit });
           setText(clean);
           const n = parseNumeric(clean);
           if (n !== undefined) emit(n);

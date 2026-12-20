@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { compressToEncodedURIComponent, decompressFromEncodedURIComponent } from "lz-string";
 import { getCity } from "@/lib/tax";
 import type { Profile, SpecialDeductions } from "@/lib/tax";
+import { createExternalBox, useClearRestore } from "./clientStore";
 import { SITE } from "./share";
 import { defaultDeductions } from "./store";
-import { activeTaxYear } from "./taxYear";
+import { TAX_YEAR, activeTaxYear } from "./taxYear";
 
 const SALARY_KEY = "cn-tax-salary-v1";
 /** 首页计算器的输入（src/lib/store.ts 的 KEY），只读取用于预填 */
@@ -53,7 +54,7 @@ function optionalAmount(v: unknown): number | undefined {
   return n;
 }
 
-function normalize(raw: Partial<SalaryInput>): SalaryInput {
+function normalize(raw: Partial<SalaryInput>, fallbackMonth = 12): SalaryInput {
   const city = getCity(typeof raw.cityId === "string" ? raw.cityId : "");
   const startMonth = clampMonth(raw.startMonth, 1);
   const rate = Number(raw.housingRate);
@@ -62,7 +63,7 @@ function normalize(raw: Partial<SalaryInput>): SalaryInput {
     cityId: city.id,
     monthlySalary: Math.max(0, Number(raw.monthlySalary) || 0),
     startMonth,
-    month: Math.max(startMonth, clampMonth(raw.month, currentMonth())),
+    month: Math.max(startMonth, clampMonth(raw.month, fallbackMonth)),
     housingRate: Number.isFinite(rate) && rate >= 0 && rate <= 0.2 ? rate : city.housingRateDefault,
     netAmount: optionalAmount(raw.netAmount),
     netTax: optionalAmount(raw.netTax),
@@ -83,17 +84,20 @@ function readProfile(): Profile | null {
 }
 
 /** 默认输入：城市 / 月薪 / 公积金比例沿用首页第一段，没有就用北京 25000 */
-function defaultInput(p: Profile | null): SalaryInput {
+function defaultInput(p: Profile | null, month: number): SalaryInput {
   const seg = p?.segments?.find((s) => s.monthlySalary > 0) ?? p?.segments?.[0];
   const cityId = p?.cityId || "beijing";
-  return normalize({
-    mode: "net",
-    cityId,
-    monthlySalary: seg && seg.monthlySalary > 0 ? seg.monthlySalary : 25000,
-    month: currentMonth(),
-    startMonth: 1,
-    housingRate: seg?.social?.housingRate ?? getCity(cityId).housingRateDefault,
-  });
+  return normalize(
+    {
+      mode: "net",
+      cityId,
+      monthlySalary: seg && seg.monthlySalary > 0 ? seg.monthlySalary : 25000,
+      month,
+      startMonth: 1,
+      housingRate: seg?.social?.housingRate ?? getCity(cityId).housingRateDefault,
+    },
+    month,
+  );
 }
 
 /** 把输入压进 /social-insurance 的 hash（不经过服务器） */
@@ -116,7 +120,7 @@ export function consumeSharedSalary(): SalaryInput | null {
     const url = new URL(window.location.href);
     url.hash = "";
     window.history.replaceState(null, "", url.toString());
-    return normalize(raw);
+    return normalize(raw, currentMonth());
   } catch {
     return null;
   }
@@ -145,60 +149,70 @@ export function salaryProfile(input: SalaryInput, year: number, deductions: Spec
   };
 }
 
-function load(): { input: SalaryInput; fromShare: boolean } {
-  if (typeof window === "undefined") return { input: defaultInput(null), fromShare: false };
+interface SalaryState {
+  input: SalaryInput;
+  year: number;
+  deductions: SpecialDeductions;
+  fromShare: boolean;
+}
+
+const SERVER_SALARY_STATE: SalaryState = {
+  input: defaultInput(null, 6),
+  year: TAX_YEAR,
+  deductions: defaultDeductions(),
+  fromShare: false,
+};
+
+function loadClientSalary(): SalaryState {
+  const p = readProfile();
+  const year = p?.year && p.year > 2000 ? p.year : activeTaxYear();
+  const deductions: SpecialDeductions = { ...defaultDeductions(), ...(p?.deductions ?? {}) };
   const shared = consumeSharedSalary();
-  if (shared) return { input: shared, fromShare: true };
+  if (shared) return { input: shared, year, deductions, fromShare: true };
   try {
     const raw = localStorage.getItem(SALARY_KEY);
     if (raw) {
       const saved = JSON.parse(raw) as Partial<SalaryInput>;
       if (saved && typeof saved === "object" && typeof saved.monthlySalary === "number") {
-        return { input: normalize(saved), fromShare: false };
+        return { input: normalize(saved, currentMonth()), year, deductions, fromShare: false };
       }
     }
   } catch {
     /* ignore */
   }
-  return { input: defaultInput(readProfile()), fromShare: false };
+  return { input: defaultInput(p, currentMonth()), year, deductions, fromShare: false };
 }
 
-/** 只能在客户端组件挂载后调用（见 store.ts 的 useHydrated） */
+const salaryBox = createExternalBox<SalaryState>(SERVER_SALARY_STATE, loadClientSalary, (next) => {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(SALARY_KEY, JSON.stringify(next.input));
+  } catch {
+    /* ignore */
+  }
+});
+
+/** 纯 SSG 安全 */
 export function useSalary() {
-  const [initial] = useState(load);
-  const [input, setInput] = useState<SalaryInput>(initial.input);
-  const [base] = useState(() => {
-    const p = readProfile();
-    return {
-      year: p?.year && p.year > 2000 ? p.year : activeTaxYear(),
-      deductions: { ...defaultDeductions(), ...(p?.deductions ?? {}) } as SpecialDeductions,
-    };
-  });
+  useClearRestore();
+  const state = useSyncExternalStore(salaryBox.subscribe, salaryBox.getSnapshot, salaryBox.getServerSnapshot);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(SALARY_KEY, JSON.stringify(input));
-    } catch {
-      /* ignore */
-    }
-  }, [input]);
+  const patch = useCallback((p: Partial<SalaryInput>) => {
+    salaryBox.set((prev) => {
+      const next = { ...prev.input, ...p };
+      if (p.cityId && p.cityId !== prev.input.cityId && p.housingRate === undefined) {
+        next.housingRate = getCity(p.cityId).housingRateDefault;
+      }
+      return { ...prev, input: normalize(next, prev.input.month) };
+    });
+  }, []);
 
-  const patch = useCallback(
-    (p: Partial<SalaryInput>) =>
-      setInput((prev) => {
-        // 换城市时公积金比例跟着换默认值（除非这次就在改比例）
-        const next = { ...prev, ...p };
-        if (p.cityId && p.cityId !== prev.cityId && p.housingRate === undefined) {
-          next.housingRate = getCity(p.cityId).housingRateDefault;
-        }
-        return normalize(next);
-      }),
-    [],
-  );
-  const reset = useCallback(() => setInput(defaultInput(readProfile())), []);
+  const reset = useCallback(() => {
+    salaryBox.set((prev) => ({ ...prev, input: defaultInput(readProfile(), currentMonth()), fromShare: false }));
+  }, []);
 
   return useMemo(
-    () => ({ input, patch, reset, year: base.year, deductions: base.deductions, fromShare: initial.fromShare }),
-    [input, patch, reset, base, initial.fromShare],
+    () => ({ input: state.input, patch, reset, year: state.year, deductions: state.deductions, fromShare: state.fromShare }),
+    [state, patch, reset],
   );
 }

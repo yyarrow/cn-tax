@@ -1,16 +1,19 @@
 import type { MetadataRoute } from "next";
 import { SITE_URL } from "@/lib/site";
 
+/** 真实内容更新时间（改内容或更新数据时再改，避免每次请求生成虚假 lastmod） */
+const UPDATED_CORE = new Date("2026-12-19");
+const UPDATED_PENSION = new Date("2026-10-20");
+
 export default function sitemap(): MetadataRoute.Sitemap {
-  const now = new Date();
   return [
-    { url: `${SITE_URL}/`, lastModified: now, changeFrequency: "weekly", priority: 1 },
-    { url: `${SITE_URL}/bonus`, lastModified: now, changeFrequency: "monthly", priority: 0.9 },
-    { url: `${SITE_URL}/offer`, lastModified: now, changeFrequency: "monthly", priority: 0.9 },
-    { url: `${SITE_URL}/settlement`, lastModified: now, changeFrequency: "monthly", priority: 0.9 },
-    { url: `${SITE_URL}/social-insurance`, lastModified: now, changeFrequency: "monthly", priority: 0.8 },
-    { url: `${SITE_URL}/pension`, lastModified: now, changeFrequency: "monthly", priority: 0.8 },
-    { url: `${SITE_URL}/retirement-age`, lastModified: now, changeFrequency: "monthly", priority: 0.8 },
-    { url: `${SITE_URL}/pension-base`, lastModified: now, changeFrequency: "monthly", priority: 0.8 },
+    { url: `${SITE_URL}/`, lastModified: UPDATED_CORE, changeFrequency: "weekly", priority: 1 },
+    { url: `${SITE_URL}/bonus`, lastModified: UPDATED_CORE, changeFrequency: "monthly", priority: 0.9 },
+    { url: `${SITE_URL}/offer`, lastModified: UPDATED_CORE, changeFrequency: "monthly", priority: 0.9 },
+    { url: `${SITE_URL}/settlement`, lastModified: UPDATED_CORE, changeFrequency: "monthly", priority: 0.9 },
+    { url: `${SITE_URL}/social-insurance`, lastModified: UPDATED_CORE, changeFrequency: "monthly", priority: 0.8 },
+    { url: `${SITE_URL}/pension`, lastModified: UPDATED_PENSION, changeFrequency: "monthly", priority: 0.8 },
+    { url: `${SITE_URL}/retirement-age`, lastModified: UPDATED_PENSION, changeFrequency: "monthly", priority: 0.8 },
+    { url: `${SITE_URL}/pension-base`, lastModified: UPDATED_PENSION, changeFrequency: "monthly", priority: 0.8 },
   ];
 }

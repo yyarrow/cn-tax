@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { SettlementClient } from "@/components/SettlementClient";
-import { Article, Hero, JsonLd, breadcrumbLd, faqLd } from "@/components/seo";
+import { Article, Hero, JsonLd, breadcrumbLd, faqLd, webAppLd } from "@/components/seo";
 import { SettlementArticle, faq } from "@/content/settlement";
 import { SETTLEMENT_YEAR } from "@/lib/taxYear";
 
@@ -19,6 +19,7 @@ export const metadata: Metadata = {
 export default function Page() {
   return (
     <>
+      <JsonLd data={webAppLd({ name: "汇算清缴退税计算器", path: "/settlement", description: DESCRIPTION })} />
       <JsonLd data={faqLd(faq)} />
       <JsonLd data={breadcrumbLd([{ name: "个税规划器", path: "/" }, { name: "汇算清缴退税计算器", path: "/settlement" }])} />
       <Hero current="/settlement" title="汇算清缴退税计算器" subtitle={`${SETTLEMENT_YEAR} 年度汇算 · 算退税补税与办理步骤`} />

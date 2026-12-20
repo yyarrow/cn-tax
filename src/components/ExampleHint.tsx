@@ -1,32 +1,41 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
-/** 仅在没有存档或分享数据的首次打开提示；开始修改后收起。 */
+const noopSubscribe = () => () => {};
+
+/** 仅在没有存档或分享数据的首次打开提示；服务端不渲染（避免爬虫抓取提示语），开始修改后收起。 */
 export function ExampleHint({ storageKeys, enabled = true, text = "当前为示例数据。请修改收入、城市和扣除项目，再查看你的测算结果。" }: { storageKeys: string[]; enabled?: boolean; text?: string }) {
-  const [visible, setVisible] = useState(() => {
-    if (!enabled || typeof window === "undefined") return false;
-    try {
-      return storageKeys.every((key) => !localStorage.getItem(key));
-    } catch {
-      return true;
-    }
-  });
-  /** 收起动画播完才卸载 */
-  const [gone, setGone] = useState(!visible);
+  const isFreshClient = useSyncExternalStore(
+    noopSubscribe,
+    () => {
+      if (!enabled) return false;
+      try {
+        return storageKeys.every((key) => !localStorage.getItem(key));
+      } catch {
+        return true;
+      }
+    },
+    () => false,
+  );
+  const [dismissed, setDismissed] = useState(false);
+  const [gone, setGone] = useState(false);
+  const visible = isFreshClient && !dismissed;
   const ref = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     const container = ref.current?.parentElement;
     if (!container) return;
-    const dismiss = () => setVisible(false);
+    const dismiss = () => setDismissed(true);
     container.addEventListener("input", dismiss);
     container.addEventListener("change", dismiss);
     return () => {
       container.removeEventListener("input", dismiss);
       container.removeEventListener("change", dismiss);
     };
-  }, []);
-  if (gone || !enabled) return null;
+  }, [isFreshClient]);
+
+  if (!isFreshClient || gone || !enabled) return null;
   return (
     <div
       ref={ref}

@@ -66,7 +66,7 @@ export function MonthlyChart({ rows, currentMonth, staticMode = false }: { rows:
 
       {view === "chart" ? (
         <div className="relative">
-          <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className={`w-full ${armed ? "chart-armed" : ""}`} role="img" aria-label="逐月税前收入拆分为到手、个税、五险一金">
+          <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className={`w-full touch-pan-y select-none ${armed ? "chart-armed" : ""}`} role="img" aria-label="逐月税前收入拆分为到手、个税、五险一金">
             <defs>
               <pattern id="chart-cap-hatch" width="6" height="6" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
                 <rect width="6" height="6" fill="#eeede9" />
@@ -113,7 +113,24 @@ export function MonthlyChart({ rows, currentMonth, staticMode = false }: { rows:
               const capLabel = capLabelParts.join(" · ");
 
               return (
-                <g key={r.month} opacity={dim} onMouseEnter={() => !staticMode && setHover(i)} onMouseLeave={() => setHover(null)}>
+                <g
+                  key={r.month}
+                  className={staticMode ? undefined : "chart-col cursor-pointer outline-none"}
+                  tabIndex={staticMode ? undefined : 0}
+                  opacity={dim}
+                  onPointerEnter={(ev) => {
+                    if (!staticMode && ev.pointerType === "mouse") setHover(i);
+                  }}
+                  onPointerLeave={(ev) => {
+                    if (ev.pointerType === "mouse") setHover((cur) => (cur === i ? null : cur));
+                  }}
+                  onPointerDown={(ev) => {
+                    if (staticMode || ev.pointerType === "mouse") return;
+                    setHover((cur) => (cur === i ? null : i));
+                  }}
+                  onFocus={() => !staticMode && setHover(i)}
+                  onBlur={() => setHover((cur) => (cur === i ? null : cur))}
+                >
                   <rect x={padL + i * colW} y={padT} width={colW} height={H - padT} fill={hover === i ? "#00000008" : "transparent"} />
                   {r.isGap ? (
                     <rect x={x} y={base - 40} width={barW} height={40} fill="none" stroke="#d9d7d0" strokeDasharray="3 3" rx={4} />

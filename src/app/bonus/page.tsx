@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { BonusClient } from "@/components/BonusClient";
-import { Article, Hero, JsonLd, breadcrumbLd, faqLd } from "@/components/seo";
+import { Article, Hero, JsonLd, breadcrumbLd, faqLd, webAppLd } from "@/components/seo";
 import { BonusArticle, faq } from "@/content/bonus";
 import { TAX_YEAR } from "@/lib/taxYear";
 
@@ -19,6 +19,7 @@ export const metadata: Metadata = {
 export default function Page() {
   return (
     <>
+      <JsonLd data={webAppLd({ name: "年终奖计算器", path: "/bonus", description: DESCRIPTION })} />
       <JsonLd data={faqLd(faq)} />
       <JsonLd data={breadcrumbLd([{ name: "个税规划器", path: "/" }, { name: "年终奖计算器", path: "/bonus" }])} />
       <Hero current="/bonus" title="年终奖计算器" subtitle={`${TAX_YEAR} 年终奖个税 · 对比单独/并入、避开陷阱区间`} />

@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { compressToEncodedURIComponent, decompressFromEncodedURIComponent } from "lz-string";
 import { getCity } from "@/lib/tax";
 import type { Profile, SpecialDeductions } from "@/lib/tax";
+import { createExternalBox, useClearRestore } from "./clientStore";
 import { SITE } from "./share";
 import { defaultDeductions } from "./store";
-import { activeTaxYear } from "./taxYear";
+import { TAX_YEAR, activeTaxYear } from "./taxYear";
 
 /** /bonus 页的输入：只关心「月薪 + 年终奖」两个数 */
 export interface BonusInput {
@@ -60,8 +61,6 @@ function defaultInput(p: Profile | null): BonusInput {
   return newBonusInput({
     cityId: p?.cityId || "beijing",
     monthlySalary: seg && seg.monthlySalary > 0 ? seg.monthlySalary : 25000,
-    // 完全没填过任何东西时给一个示例年终奖（页面会提示"示例数据"），不然结果区一片空白；
-    // 首页填过但没写年终奖的，保持 0，免得被误认为是自己填的
     bonus: seg?.bonus && seg.bonus > 0 ? seg.bonus : p ? 0 : EXAMPLE_BONUS,
   });
 }
@@ -117,51 +116,63 @@ export function bonusToProfile(b: BonusInput, year: number, deductions: SpecialD
   };
 }
 
-let loadedFromShare = false;
-/** 本次打开是否由分享链接预填（用于提示） */
-export function wasBonusLoadedFromShare(): boolean {
-  return loadedFromShare;
+interface BonusState {
+  input: BonusInput;
+  year: number;
+  deductions: SpecialDeductions;
+  fromShare: boolean;
 }
 
-function load(): BonusInput {
-  if (typeof window === "undefined") return defaultInput(null);
+const SERVER_BONUS_STATE: BonusState = {
+  input: defaultInput(null),
+  year: TAX_YEAR,
+  deductions: defaultDeductions(),
+  fromShare: false,
+};
+
+function loadClientBonus(): BonusState {
+  const p = readProfile();
+  const year = p?.year && p.year > 2000 ? p.year : activeTaxYear();
+  const deductions: SpecialDeductions = { ...defaultDeductions(), ...(p?.deductions ?? {}) };
   const shared = consumeSharedBonus();
-  if (shared) {
-    loadedFromShare = true;
-    return shared;
-  }
+  if (shared) return { input: shared, year, deductions, fromShare: true };
   try {
     const raw = localStorage.getItem(BONUS_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<BonusInput>;
-      if (parsed && typeof parsed === "object" && typeof parsed.monthlySalary === "number") return normalize(parsed);
+      if (parsed && typeof parsed === "object" && typeof parsed.monthlySalary === "number") {
+        return { input: normalize(parsed), year, deductions, fromShare: false };
+      }
     }
   } catch {
     /* ignore */
   }
-  return defaultInput(readProfile());
+  return { input: defaultInput(p), year, deductions, fromShare: false };
 }
 
-/** 只能在客户端组件挂载后调用（见 store.ts 的 useHydrated） */
+const bonusBox = createExternalBox<BonusState>(SERVER_BONUS_STATE, loadClientBonus, (next) => {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(BONUS_KEY, JSON.stringify(next.input));
+  } catch {
+    /* ignore */
+  }
+});
+
+/** 兼容导出：本次打开是否由分享链接预填 */
+export function wasBonusLoadedFromShare(): boolean {
+  return typeof window !== "undefined" ? bonusBox.current().fromShare : false;
+}
+
+/** 纯 SSG 安全，可直接在水合前调用 */
 export function useBonusInput() {
-  const [input, setInput] = useState<BonusInput>(() => load());
-  const [base] = useState(() => {
-    const p = readProfile();
-    return {
-      year: p?.year && p.year > 2000 ? p.year : activeTaxYear(),
-      deductions: { ...defaultDeductions(), ...(p?.deductions ?? {}) } as SpecialDeductions,
-    };
-  });
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(BONUS_KEY, JSON.stringify(input));
-    } catch {
-      /* ignore */
-    }
-  }, [input]);
-
-  const patch = useCallback((p: Partial<BonusInput>) => setInput((prev) => ({ ...prev, ...p })), []);
-
-  return useMemo(() => ({ input, patch, year: base.year, deductions: base.deductions }), [input, patch, base]);
+  useClearRestore();
+  const state = useSyncExternalStore(bonusBox.subscribe, bonusBox.getSnapshot, bonusBox.getServerSnapshot);
+  const patch = useCallback((p: Partial<BonusInput>) => {
+    bonusBox.set((prev) => ({ ...prev, input: { ...prev.input, ...p } }));
+  }, []);
+  return useMemo(
+    () => ({ input: state.input, patch, year: state.year, deductions: state.deductions, fromShare: state.fromShare }),
+    [state, patch],
+  );
 }

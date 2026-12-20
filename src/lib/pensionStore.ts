@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { compressToEncodedURIComponent, decompressFromEncodedURIComponent } from "lz-string";
 import { getCity } from "@/lib/tax";
 import type { Profile, SpecialDeductions } from "@/lib/tax";
 import type { PensionCategory } from "@/lib/pension";
+import { createExternalBox, useClearRestore } from "./clientStore";
 import { SITE } from "./share";
 import { defaultDeductions } from "./store";
 
@@ -292,81 +293,99 @@ export function consumeSharedPension(): PensionInput | null {
   }
 }
 
-function load(): { input: PensionInput; fromShare: boolean } {
-  if (typeof window === "undefined") return { input: defaultInput(null), fromShare: false };
+interface PensionState {
+  input: PensionInput;
+  deductions: SpecialDeductions;
+  fromShare: boolean;
+}
+
+const SERVER_PENSION_STATE: PensionState = {
+  input: normalize({
+    birthYear: 1990,
+    birthMonth: 6,
+    category: "male",
+    cityId: "beijing",
+    receiveCityId: "beijing",
+    mode: "gross",
+    gross: 25000,
+    netMonth: 6,
+    housingRate: getCity("beijing").housingRateDefault,
+    records: [{ id: "r0", cityId: "beijing", months: 0, amount: 0 }],
+    deemedYears: 0,
+  }),
+  deductions: defaultDeductions(),
+  fromShare: false,
+};
+
+function loadClientPension(): PensionState {
+  const p = readProfile();
+  const deductions: SpecialDeductions = { ...defaultDeductions(), ...(p?.deductions ?? {}) };
   const shared = consumeSharedPension();
-  if (shared) return { input: shared, fromShare: true };
+  if (shared) return { input: shared, deductions, fromShare: true };
   try {
     const raw = localStorage.getItem(PENSION_KEY);
     if (raw) {
       const saved = JSON.parse(raw) as Partial<PensionInput> & LegacyFields;
       if (saved && typeof saved === "object" && typeof saved.birthYear === "number") {
-        return { input: normalize(saved), fromShare: false };
+        return { input: normalize(saved), deductions, fromShare: false };
       }
     }
   } catch {
     /* ignore */
   }
-  return { input: defaultInput(readProfile()), fromShare: false };
+  return { input: defaultInput(p), deductions, fromShare: false };
 }
 
-/** 只能在客户端组件挂载后调用（见 store.ts 的 useHydrated） */
+const pensionBox = createExternalBox<PensionState>(SERVER_PENSION_STATE, loadClientPension, (next) => {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(PENSION_KEY, JSON.stringify(next.input));
+  } catch {
+    /* ignore */
+  }
+});
+
+/** 纯 SSG 安全 */
 export function usePension() {
-  const [initial] = useState(load);
-  const [input, setInput] = useState<PensionInput>(initial.input);
-  const [base] = useState(() => {
-    const p = readProfile();
-    return {
-      deductions: { ...defaultDeductions(), ...(p?.deductions ?? {}) } as SpecialDeductions,
-    };
-  });
+  useClearRestore();
+  const state = useSyncExternalStore(pensionBox.subscribe, pensionBox.getSnapshot, pensionBox.getServerSnapshot);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(PENSION_KEY, JSON.stringify(input));
-    } catch {
-      /* ignore */
-    }
-  }, [input]);
-
-  const patch = useCallback(
-    (p: Partial<PensionInput>) =>
-      setInput((prev) => {
-        const next = { ...prev, ...p };
-        if (p.cityId && p.cityId !== prev.cityId) {
-          // 退休城市原本跟工作城市一致的，换工作城市时跟着走（除非这次同时指定了退休城市）
-          if (p.receiveCityId === undefined && prev.receiveCityId === prev.cityId) next.receiveCityId = p.cityId;
-          // 还没填数字、且参保地是原工作城市的空记录，也跟着走
-          if (p.records === undefined) {
-            next.records = prev.records.map((r) => (r.cityId === prev.cityId && r.months === 0 && r.amount === 0 ? { ...r, cityId: p.cityId! } : r));
-          }
-          // 公积金比例跟着换默认值（除非这次就在改比例）
-          if (p.housingRate === undefined) next.housingRate = getCity(p.cityId).housingRateDefault;
+  const patch = useCallback((p: Partial<PensionInput>) => {
+    pensionBox.set((prev) => {
+      const next = { ...prev.input, ...p };
+      if (p.cityId && p.cityId !== prev.input.cityId) {
+        if (p.receiveCityId === undefined && prev.input.receiveCityId === prev.input.cityId) next.receiveCityId = p.cityId;
+        if (p.records === undefined) {
+          next.records = prev.input.records.map((r) => (r.cityId === prev.input.cityId && r.months === 0 && r.amount === 0 ? { ...r, cityId: p.cityId! } : r));
         }
-        return normalize(next);
-      }),
-    [],
-  );
-  const patchRecord = useCallback(
-    (id: string, p: Partial<Omit<PensionRecordInput, "id">>) =>
-      setInput((prev) => normalize({ ...prev, records: prev.records.map((r) => (r.id === id ? { ...r, ...p } : r)) })),
-    [],
-  );
-  const addRecord = useCallback(
-    () =>
-      setInput((prev) =>
-        prev.records.length >= MAX_RECORDS ? prev : normalize({ ...prev, records: [...prev.records, emptyRecord(prev.cityId)] }),
-      ),
-    [],
-  );
-  const removeRecord = useCallback(
-    (id: string) => setInput((prev) => normalize({ ...prev, records: prev.records.filter((r) => r.id !== id) })),
-    [],
-  );
-  const reset = useCallback(() => setInput(defaultInput(readProfile())), []);
+        if (p.housingRate === undefined) next.housingRate = getCity(p.cityId).housingRateDefault;
+      }
+      return { ...prev, input: normalize(next) };
+    });
+  }, []);
+
+  const patchRecord = useCallback((id: string, p: Partial<Omit<PensionRecordInput, "id">>) => {
+    pensionBox.set((prev) => ({ ...prev, input: normalize({ ...prev.input, records: prev.input.records.map((r) => (r.id === id ? { ...r, ...p } : r)) }) }));
+  }, []);
+
+  const addRecord = useCallback(() => {
+    pensionBox.set((prev) =>
+      prev.input.records.length >= MAX_RECORDS
+        ? prev
+        : { ...prev, input: normalize({ ...prev.input, records: [...prev.input.records, emptyRecord(prev.input.cityId)] }) },
+    );
+  }, []);
+
+  const removeRecord = useCallback((id: string) => {
+    pensionBox.set((prev) => ({ ...prev, input: normalize({ ...prev.input, records: prev.input.records.filter((r) => r.id !== id) }) }));
+  }, []);
+
+  const reset = useCallback(() => {
+    pensionBox.set((prev) => ({ ...prev, input: defaultInput(readProfile()), fromShare: false }));
+  }, []);
 
   return useMemo(
-    () => ({ input, patch, patchRecord, addRecord, removeRecord, reset, deductions: base.deductions, fromShare: initial.fromShare }),
-    [input, patch, patchRecord, addRecord, removeRecord, reset, base, initial.fromShare],
+    () => ({ input: state.input, patch, patchRecord, addRecord, removeRecord, reset, deductions: state.deductions, fromShare: state.fromShare }),
+    [state, patch, patchRecord, addRecord, removeRecord, reset],
   );
 }

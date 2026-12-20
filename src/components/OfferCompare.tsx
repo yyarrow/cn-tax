@@ -8,7 +8,8 @@ import type { OfferInput, OfferResult } from "@/lib/tax";
 import { scrollToEl } from "@/lib/scroll";
 import { fmtMoney, fmtPct } from "@/lib/format";
 import { SITE, buildOfferShareUrl, buildShareUrl } from "@/lib/share";
-import { MAX_OFFERS, offerLabel, useOffers, wasLoadedFromShare } from "@/lib/offerStore";
+import { MAX_OFFERS, offerLabel, useOffers } from "@/lib/offerStore";
+import { useClientToday } from "@/lib/clientStore";
 import { Button, Card, CopyButton, Details, Field, Hint, MobileBar, NumberInput, TextInput } from "./ui";
 import { AnimatedMoney } from "./AnimatedMoney";
 import { CityPicker } from "./CityPicker";
@@ -84,7 +85,8 @@ function Dot({ color }: { color: string }) {
 }
 
 export function OfferCompare() {
-  const { offers, patchOffer, addOffer, removeOffer, year, deductions } = useOffers();
+  const { offers, patchOffer, addOffer, removeOffer, year, deductions, fromShare } = useOffers();
+  const { dateText } = useClientToday();
   const comparison = useMemo(() => compareOffers(offers, year, deductions), [offers, year, deductions]);
   const sad = sadMonthly(deductions);
 
@@ -118,9 +120,7 @@ export function OfferCompare() {
     return () => obs.disconnect();
   }, []);
 
-  const today = new Date();
-  const dateText = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-  const host = typeof window !== "undefined" ? window.location.host : new URL(SITE).host;
+  const host = new URL(SITE).host;
 
   const scrollToResults = () => scrollToEl(resultsRef.current);
   const scrollToInputs = () => scrollToEl(inputsRef.current);
@@ -287,7 +287,7 @@ export function OfferCompare() {
 
   return (
     <div className={`app-root mx-auto max-w-6xl px-4 pt-4 sm:px-6 pb-10`}>
-      {wasLoadedFromShare() && (
+      {fromShare && (
         <p className="mb-4 rounded-xl border border-accent/30 bg-accent/10 px-4 py-2.5 text-sm leading-relaxed text-ink">
           已按分享的 offer 预填，改成你自己的数字即可。
         </p>
@@ -313,7 +313,7 @@ export function OfferCompare() {
         </Button>
       </div>
 
-      <ExampleHint storageKeys={["cn-tax-offers-v1", "cn-tax-profile-v1"]} enabled={!wasLoadedFromShare()} text="当前为示例数据：Offer B 按月薪涨 20%、不带年终奖预填。改成你手上两份 offer 的真实数字再比较。" />
+      <ExampleHint storageKeys={["cn-tax-offers-v1", "cn-tax-profile-v1"]} enabled={!fromShare} text="当前为示例数据：Offer B 按月薪涨 20%、不带年终奖预填。改成你手上两份 offer 的真实数字再比较。" />
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         {/* 输入列 */}
@@ -433,7 +433,7 @@ export function OfferCompare() {
 
         {/* 结果列 */}
         <div className="min-w-0 space-y-4 lg:sticky lg:top-6 lg:self-start" id="results" ref={resultsRef}>
-          <Card title="Offer 税后对比" action={<span className="text-xs text-muted">生成于 {dateText}</span>}>
+          <Card title="Offer 税后对比" action={dateText ? <span className="text-xs text-muted">生成于 {dateText}</span> : undefined}>
             {resultsBody}
           </Card>
 

@@ -71,7 +71,7 @@ export function AnimatedMoney({
   }, [value, still]);
 
   return (
-    <span key={flashKey} className={`money tabular-nums ${onDark ? "money-on-dark" : ""} ${flashKey > 0 ? "money-flash" : ""} ${className}`}>
+    <span key={flashKey} data-v="" className={`money tabular-nums ${onDark ? "money-on-dark" : ""} ${flashKey > 0 ? "money-flash" : ""} ${className}`}>
       {format(shown)}
     </span>
   );

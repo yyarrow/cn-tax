@@ -8,7 +8,8 @@ import { findTrap } from "@/lib/tax/bonus";
 import { scrollToEl } from "@/lib/scroll";
 import { fmtMoney } from "@/lib/format";
 import { SITE, buildShareUrl } from "@/lib/share";
-import { bonusToProfile, buildBonusShareUrl, useBonusInput, wasBonusLoadedFromShare } from "@/lib/bonusStore";
+import { bonusToProfile, buildBonusShareUrl, useBonusInput } from "@/lib/bonusStore";
+import { useClientToday } from "@/lib/clientStore";
 import { Button, Card, CopyButton, Details, Field, Hint, MobileBar, NumberInput } from "./ui";
 import { AnimatedMoney } from "./AnimatedMoney";
 import { SplitBar } from "./SplitBar";
@@ -25,7 +26,8 @@ function trapRows() {
 }
 
 export function BonusTool() {
-  const { input, patch, year, deductions } = useBonusInput();
+  const { input, patch, year, deductions, fromShare } = useBonusInput();
+  const { dateText } = useClientToday();
   const profile = useMemo(() => bonusToProfile(input, year, deductions), [input, year, deductions]);
   const result = useMemo(() => computeAll(profile, 12), [profile]);
   const rows = useMemo(() => trapRows(), []);
@@ -54,9 +56,7 @@ export function BonusTool() {
     return () => obs.disconnect();
   }, []);
 
-  const today = new Date();
-  const dateText = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-  const host = typeof window !== "undefined" ? window.location.host : new URL(SITE).host;
+  const host = new URL(SITE).host;
 
   // 到手：单独 = 奖金 − 奖金单独计税的税；并入 = 奖金 − 合并后因奖金多出来的税
   const sepNet = analysis ? round2(analysis.bonus - analysis.separate.bonusTax) : 0;
@@ -225,7 +225,7 @@ export function BonusTool() {
 
   return (
     <div className={`app-root mx-auto max-w-6xl px-4 pt-4 sm:px-6 pb-10`}>
-      {wasBonusLoadedFromShare() && (
+      {fromShare && (
         <p className="mb-4 rounded-xl border border-accent/30 bg-accent/10 px-4 py-2.5 text-sm leading-relaxed text-ink">
           已按分享的数字预填，改成你自己的即可。
         </p>
@@ -256,7 +256,7 @@ export function BonusTool() {
         </Button>
       </div>
 
-      <ExampleHint storageKeys={["cn-tax-bonus-v1", "cn-tax-profile-v1"]} enabled={!wasBonusLoadedFromShare()} text="当前为示例数据（月薪 2.5 万、年终奖 5 万）。改成你自己的城市、月薪和年终奖，再看结果。" />
+      <ExampleHint storageKeys={["cn-tax-bonus-v1", "cn-tax-profile-v1"]} enabled={!fromShare} text="当前为示例数据（月薪 2.5 万、年终奖 5 万）。改成你自己的城市、月薪和年终奖，再看结果。" />
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:grid-rows-[auto_1fr]">
         {/* 输入 */}
@@ -312,7 +312,7 @@ export function BonusTool() {
           id="results"
           ref={resultsRef}
         >
-          <Card title="年终奖测算" action={<span className="text-xs text-muted">生成于 {dateText}</span>}>
+          <Card title="年终奖测算" action={dateText ? <span className="text-xs text-muted">生成于 {dateText}</span> : undefined}>
             {resultsBody()}
           </Card>
 

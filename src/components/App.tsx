@@ -4,6 +4,7 @@ import { ExampleHint } from "./ExampleHint";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { computeAll, getCity } from "@/lib/tax";
 import { currentMonthFor, useProfile } from "@/lib/store";
+import { useClientToday } from "@/lib/clientStore";
 import { activeTaxYear, isStaleTaxYear, yearOptions } from "@/lib/taxYear";
 import { scrollToEl } from "@/lib/scroll";
 import { fmtMoney } from "@/lib/format";
@@ -24,16 +25,18 @@ import { Report } from "./Report";
 
 export function App() {
   const { profile, ready, preview, keepPreview, discardPreview, patch, setCity, patchSegment, removeSegment, addSegment, patchDeductions, reset } = useProfile();
-  const currentMonth = currentMonthFor(profile.year);
+  const today = useClientToday();
+  const nowDate = useMemo(() => new Date(today.year, today.month - 1, today.day), [today.year, today.month, today.day]);
+  const currentMonth = currentMonthFor(profile.year, today);
   const result = useMemo(() => computeAll(profile, currentMonth), [profile, currentMonth]);
   const city = getCity(profile.cityId);
   const hasIncome = profile.segments.some((s) => s.monthlySalary > 0);
   const [showReport, setShowReport] = useState(false);
   const [equityExpanded, setEquityExpanded] = useState(false);
   const [dismissedYearPrompt, setDismissedYearPrompt] = useState(false);
-  const activeYear = activeTaxYear();
-  const showStaleYear = !preview && !dismissedYearPrompt && isStaleTaxYear(profile.year);
-  const yearOpts = yearOptions(profile.year).map((y) => ({ value: String(y), label: `${y} 年` }));
+  const activeYear = activeTaxYear(nowDate);
+  const showStaleYear = !preview && !dismissedYearPrompt && isStaleTaxYear(profile.year, nowDate);
+  const yearOpts = yearOptions(profile.year, nowDate).map((y) => ({ value: String(y), label: `${y} 年` }));
   const hasEquityActivity = profile.equity.events.length > 0 || (profile.equity.plannedExtra ?? 0) > 0;
   const showEquityCard = profile.equity.taxMode !== "unlisted" || result.equity.income > 0;
 

@@ -60,10 +60,21 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
+const RESTORE_SCRIPT =
+  'try{if(/[#&][sbwpo]=/.test(location.hash)||["cn-tax-profile-v1","cn-tax-bonus-v1","cn-tax-salary-v1","cn-tax-offers-v1","cn-tax-pension-v1"].some(function(k){return localStorage.getItem(k)}))document.documentElement.dataset.restore="1"}catch(e){}';
+
 export default function RootLayout({ children }: { children: ReactNode }) {
   const tongji = process.env.NEXT_PUBLIC_BAIDU_TONGJI_ID;
   return (
-    <html lang="zh-CN" className="h-full antialiased" style={{ ["--font-sans-stack" as string]: '-apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif' }}>
+    <html
+      lang="zh-CN"
+      suppressHydrationWarning
+      className="h-full antialiased"
+      style={{ ["--font-sans-stack" as string]: '-apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif' }}
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: RESTORE_SCRIPT }} />
+      </head>
       <body className="min-h-full">
         {children}
         <Analytics />

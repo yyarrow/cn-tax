@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { cleanBenefits } from "@/lib/tax";
 import type { OfferInput, Profile, SpecialDeductions } from "@/lib/tax";
+import { createExternalBox, useClearRestore } from "./clientStore";
 import { uid } from "./format";
 import { consumeSharedOffers } from "./share";
 import { defaultDeductions } from "./store";
-import { activeTaxYear } from "./taxYear";
+import { TAX_YEAR, activeTaxYear } from "./taxYear";
 
 const OFFERS_KEY = "cn-tax-offers-v1";
 /** 首页计算器的输入（src/lib/store.ts 的 KEY），只读取用于预填 */
@@ -57,7 +58,7 @@ function normalize(o: Partial<OfferInput>, i: number): OfferInput {
   return newOffer({
     ...rest,
     ...normalizeBenefits(o),
-    id: o.id || uid(),
+    id: o.id || `offer-${LETTERS[i] ?? i + 1}`,
     name: typeof o.name === "string" ? o.name : `Offer ${LETTERS[i] ?? i + 1}`,
     monthlySalary: Math.max(0, Number(o.monthlySalary) || 0),
     bonus: Math.max(0, Number(o.bonus) || 0),
@@ -79,72 +80,92 @@ function readProfile(): Profile | null {
   }
 }
 
-/**
- * 默认两份 offer：A 用首页已填的现公司数据（没填过就用示例：月薪 2.5 万 + 年终奖 5 万），
- * B 默认按 A 的月薪涨 20%、不带年终奖，打开就能看出差别，用户再改成真实数字
- */
 function defaultOffers(p: Profile | null): OfferInput[] {
   const seg = p?.segments?.find((s) => s.monthlySalary > 0) ?? p?.segments?.[0];
-  const a = newOffer({
+  const a: OfferInput = {
+    id: "offer-a",
     name: seg?.name?.trim() ? "现公司" : "Offer A",
     cityId: p?.cityId || "beijing",
     monthlySalary: seg && seg.monthlySalary > 0 ? seg.monthlySalary : 25000,
     bonus: seg?.bonus && seg.bonus > 0 ? seg.bonus : p ? 0 : 50000,
-  });
-  const b = newOffer({ name: "Offer B", cityId: a.cityId, monthlySalary: Math.round((a.monthlySalary * 1.2) / 500) * 500 });
+    signOn: 0,
+    equityPerYear: 0,
+  };
+  const b: OfferInput = {
+    id: "offer-b",
+    name: "Offer B",
+    cityId: a.cityId,
+    monthlySalary: Math.round((a.monthlySalary * 1.2) / 500) * 500,
+    bonus: 0,
+    signOn: 0,
+    equityPerYear: 0,
+  };
   return [a, b];
 }
 
-let loadedFromShare = false;
-/** 本次打开是否由分享链接预填（用于提示） */
-export function wasLoadedFromShare(): boolean {
-  return loadedFromShare;
+interface OfferState {
+  offers: OfferInput[];
+  year: number;
+  deductions: SpecialDeductions;
+  fromShare: boolean;
 }
 
-function load(): OfferInput[] {
-  if (typeof window === "undefined") return defaultOffers(null);
+const SERVER_OFFER_STATE: OfferState = {
+  offers: defaultOffers(null),
+  year: TAX_YEAR,
+  deductions: defaultDeductions(),
+  fromShare: false,
+};
+
+function loadClientOffers(): OfferState {
+  const p = readProfile();
+  const year = p?.year && p.year > 2000 ? p.year : activeTaxYear();
+  const deductions: SpecialDeductions = { ...defaultDeductions(), ...(p?.deductions ?? {}) };
   const shared = consumeSharedOffers();
-  if (shared) {
-    loadedFromShare = true;
-    return shared.slice(0, MAX_OFFERS).map(normalize);
-  }
+  if (shared) return { offers: shared.slice(0, MAX_OFFERS).map(normalize), year, deductions, fromShare: true };
   try {
     const raw = localStorage.getItem(OFFERS_KEY);
     if (raw) {
       const list = JSON.parse(raw) as OfferInput[];
       if (Array.isArray(list) && list.length > 0 && list.every((o) => o && typeof o.monthlySalary === "number")) {
-        return list.slice(0, MAX_OFFERS).map(normalize);
+        return { offers: list.slice(0, MAX_OFFERS).map(normalize), year, deductions, fromShare: false };
       }
     }
   } catch {
     /* ignore */
   }
-  return defaultOffers(readProfile());
+  return { offers: defaultOffers(p), year, deductions, fromShare: false };
 }
 
-/** 只能在客户端组件挂载后调用（见 store.ts 的 useHydrated） */
-export function useOffers() {
-  const [offers, setOffers] = useState<OfferInput[]>(() => load());
-  const [base] = useState(() => {
-    const p = readProfile();
-    return {
-      year: p?.year && p.year > 2000 ? p.year : activeTaxYear(),
-      deductions: { ...defaultDeductions(), ...(p?.deductions ?? {}) } as SpecialDeductions,
-    };
-  });
+const offerBox = createExternalBox<OfferState>(SERVER_OFFER_STATE, loadClientOffers, (next) => {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(OFFERS_KEY, JSON.stringify(next.offers));
+  } catch {
+    /* ignore */
+  }
+});
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(OFFERS_KEY, JSON.stringify(offers));
-    } catch {
-      /* ignore */
-    }
-  }, [offers]);
+/** 兼容导出：本次打开是否由分享链接预填 */
+export function wasLoadedFromShare(): boolean {
+  return typeof window !== "undefined" ? offerBox.current().fromShare : false;
+}
+
+/** 纯 SSG 安全 */
+export function useOffers() {
+  useClearRestore();
+  const state = useSyncExternalStore(offerBox.subscribe, offerBox.getSnapshot, offerBox.getServerSnapshot);
+
+  const setOffers = useCallback((updater: OfferInput[] | ((prev: OfferInput[]) => OfferInput[])) => {
+    offerBox.set((prev) => ({
+      ...prev,
+      offers: typeof updater === "function" ? updater(prev.offers) : updater,
+    }));
+  }, []);
 
   const patchOffer = useCallback(
-    (id: string, partial: Partial<OfferInput>) =>
-      setOffers((prev) => prev.map((o) => (o.id === id ? { ...o, ...partial } : o))),
-    [],
+    (id: string, partial: Partial<OfferInput>) => setOffers((prev) => prev.map((o) => (o.id === id ? { ...o, ...partial } : o))),
+    [setOffers],
   );
   const addOffer = useCallback(
     () =>
@@ -153,16 +174,15 @@ export function useOffers() {
         const last = prev[prev.length - 1];
         return [...prev, newOffer({ ...last, id: uid(), name: `Offer ${LETTERS[prev.length] ?? prev.length + 1}` })];
       }),
-    [],
+    [setOffers],
   );
-  const removeOffer = useCallback(
-    (id: string) => setOffers((prev) => (prev.length <= 2 ? prev : prev.filter((o) => o.id !== id))),
-    [],
-  );
-  const reset = useCallback(() => setOffers(defaultOffers(readProfile())), []);
+  const removeOffer = useCallback((id: string) => setOffers((prev) => (prev.length <= 2 ? prev : prev.filter((o) => o.id !== id))), [setOffers]);
+  const reset = useCallback(() => {
+    offerBox.set((prev) => ({ ...prev, offers: defaultOffers(readProfile()), fromShare: false }));
+  }, []);
 
   return useMemo(
-    () => ({ offers, setOffers, patchOffer, addOffer, removeOffer, reset, year: base.year, deductions: base.deductions }),
-    [offers, patchOffer, addOffer, removeOffer, reset, base],
+    () => ({ offers: state.offers, setOffers, patchOffer, addOffer, removeOffer, reset, year: state.year, deductions: state.deductions, fromShare: state.fromShare }),
+    [state, setOffers, patchOffer, addOffer, removeOffer, reset],
   );
 }

@@ -35,6 +35,18 @@ describe("sanitizeNumeric", () => {
     expect(sanitizeNumeric(".5")).toBe("0.5");
     expect(sanitizeNumeric("12.")).toBe("12.");
   });
+
+  it("allowUnit 支持 w / 万 / k / 千 简写", () => {
+    expect(sanitizeNumeric("2.5w", { allowUnit: true })).toBe("2.5w");
+    expect(sanitizeNumeric("2.5W", { allowUnit: true })).toBe("2.5w");
+    expect(sanitizeNumeric("3万", { allowUnit: true })).toBe("3万");
+    expect(sanitizeNumeric("¥25k", { allowUnit: true })).toBe("25k");
+    expect(sanitizeNumeric("5千", { allowUnit: true })).toBe("5千");
+    expect(sanitizeNumeric("２．５ｗ", { allowUnit: true })).toBe("2.5w");
+    expect(sanitizeNumeric("w", { allowUnit: true })).toBe("");
+    // 未开启 allowUnit 时仍只留数字
+    expect(sanitizeNumeric("2.5w")).toBe("2.5");
+  });
 });
 
 describe("parseNumeric / formatNumeric / clampNumber", () => {
@@ -43,6 +55,11 @@ describe("parseNumeric / formatNumeric / clampNumber", () => {
     expect(parseNumeric(".")).toBeUndefined();
     expect(parseNumeric("12.")).toBe(12);
     expect(parseNumeric("0.5")).toBe(0.5);
+    expect(parseNumeric("2.5w")).toBe(25000);
+    expect(parseNumeric("3万")).toBe(30000);
+    expect(parseNumeric("25k")).toBe(25000);
+    expect(parseNumeric("5千")).toBe(5000);
+    expect(parseNumeric("2.3w")).toBe(23000);
   });
 
   it("格式化不出现科学计数法和浮点尾巴", () => {

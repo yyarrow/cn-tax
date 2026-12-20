@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { SalaryClient } from "@/components/SalaryClient";
-import { Article, Hero, JsonLd, breadcrumbLd, faqLd } from "@/components/seo";
+import { Article, Hero, JsonLd, breadcrumbLd, faqLd, webAppLd } from "@/components/seo";
 import { SocialInsuranceArticle, faq } from "@/content/social-insurance";
 import { DATA_YEAR, TAX_YEAR } from "@/lib/taxYear";
 
@@ -19,6 +19,7 @@ export const metadata: Metadata = {
 export default function Page() {
   return (
     <>
+      <JsonLd data={webAppLd({ name: "税后工资计算器", path: "/social-insurance", description: DESCRIPTION })} />
       <JsonLd data={faqLd(faq)} />
       <JsonLd data={breadcrumbLd([{ name: "个税规划器", path: "/" }, { name: "税后工资计算器", path: "/social-insurance" }])} />
       <Hero current="/social-insurance" title="税后工资计算器" subtitle="全国 300+ 城社保基数 · 算月薪到手或反推五险一金" />

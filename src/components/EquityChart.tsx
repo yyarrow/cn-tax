@@ -67,12 +67,35 @@ export function EquityChart({ e, plan, onChange, staticMode = false }: { e: Equi
   const yTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * maxTax);
   const xTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * maxX);
 
-  const onMove = (ev: React.MouseEvent<SVGSVGElement>) => {
+  const updateFromClientX = (clientX: number) => {
     const rect = svgRef.current?.getBoundingClientRect();
     if (!rect) return;
-    const px = ((ev.clientX - rect.left) / rect.width) * W;
+    const px = ((clientX - rect.left) / rect.width) * W;
     const x = Math.max(0, Math.min(maxX, ((px - padL) / (W - padL - padR)) * maxX));
     setHoverX(x);
+  };
+
+  const onPointerDown = (ev: React.PointerEvent<SVGSVGElement>) => {
+    if (staticMode) return;
+    updateFromClientX(ev.clientX);
+    if (ev.pointerType !== "mouse") {
+      try {
+        ev.currentTarget.setPointerCapture(ev.pointerId);
+      } catch {
+        /* ignore */
+      }
+    }
+  };
+
+  const onPointerMove = (ev: React.PointerEvent<SVGSVGElement>) => {
+    if (staticMode) return;
+    if (ev.pointerType === "mouse" || ev.buttons > 0 || ev.currentTarget.hasPointerCapture(ev.pointerId)) {
+      updateFromClientX(ev.clientX);
+    }
+  };
+
+  const onPointerLeave = (ev: React.PointerEvent<SVGSVGElement>) => {
+    if (ev.pointerType === "mouse") setHoverX(null);
   };
 
   const modeText = e.mode === "combined" ? "并入工资计税" : e.mode === "listed" ? "单独按年度税率表" : "递延 20%";
@@ -107,7 +130,16 @@ export function EquityChart({ e, plan, onChange, staticMode = false }: { e: Equi
       )}
 
       <div className="relative">
-        <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className="w-full select-none" onMouseMove={staticMode ? undefined : onMove} onMouseLeave={() => setHoverX(null)} role="img" aria-label="再兑现金额与需缴税额的关系曲线">
+        <svg
+          ref={svgRef}
+          viewBox={`0 0 ${W} ${H}`}
+          className="w-full touch-pan-y select-none"
+          onPointerDown={staticMode ? undefined : onPointerDown}
+          onPointerMove={staticMode ? undefined : onPointerMove}
+          onPointerLeave={staticMode ? undefined : onPointerLeave}
+          role="img"
+          aria-label="再兑现金额与需缴税额的关系曲线"
+        >
           {bands.map((b, i) => (
             <g key={i}>
               <rect x={sx(b.from)} y={padT} width={Math.max(0, sx(b.to) - sx(b.from))} height={H - padT - padB} fill={rateFill(b.rate)} />

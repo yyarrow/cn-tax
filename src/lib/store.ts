@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import type { EquityEvent, EquityPlan, Profile, Segment, SpecialDeductions } from "@/lib/tax";
 import { getCity } from "@/lib/tax";
+import { createExternalBox, useClearRestore } from "./clientStore";
 import { uid } from "./format";
 import { consumeSharedProfile } from "./share";
-import { activeTaxYear } from "./taxYear";
+import { SETTLEMENT_YEAR, TAX_YEAR, activeTaxYear, settlementYearFor } from "./taxYear";
 
 const KEY = "cn-tax-profile-v1";
 
@@ -58,6 +59,26 @@ function migrateEquity(raw: unknown): EquityPlan {
   };
 }
 
+function deterministicProfile(year: number): Profile {
+  return {
+    year,
+    cityId: "beijing",
+    segments: [
+      {
+        id: "seg-default",
+        name: "当前公司",
+        startMonth: 1,
+        endMonth: 12,
+        monthlySalary: 20000,
+        social: { mode: "auto" },
+      },
+    ],
+    deductions: defaultDeductions(),
+    bonusMode: "auto",
+    equity: { taxMode: "combined", events: [] },
+  };
+}
+
 export function defaultProfile(year = activeTaxYear()): Profile {
   return {
     year,
@@ -70,7 +91,7 @@ export function defaultProfile(year = activeTaxYear()): Profile {
 }
 
 function normalize(p: Profile): Profile {
-  return { ...defaultProfile(), ...p, deductions: { ...defaultDeductions(), ...p.deductions }, equity: migrateEquity(p.equity) };
+  return { ...deterministicProfile(p.year || activeTaxYear()), ...p, deductions: { ...defaultDeductions(), ...p.deductions }, equity: migrateEquity(p.equity) };
 }
 
 function loadStored(): Profile | null {
@@ -86,16 +107,37 @@ function loadStored(): Profile | null {
   }
 }
 
-/** 初始数据：分享 / Offer 链接带来的只做预览（不落盘），否则读本地存档 */
-function loadInitial(defaultYear?: number): { profile: Profile; preview: boolean } {
+interface ProfileState {
+  profile: Profile;
+  preview: boolean;
+}
+
+const SERVER_STATE: ProfileState = { profile: deterministicProfile(TAX_YEAR), preview: false };
+const SERVER_SETTLEMENT_STATE: ProfileState = { profile: deterministicProfile(SETTLEMENT_YEAR), preview: false };
+
+function persistProfile(next: ProfileState) {
+  if (next.preview || typeof window === "undefined") return;
+  try {
+    localStorage.setItem(KEY, JSON.stringify(next.profile));
+  } catch {
+    /* ignore */
+  }
+}
+
+function initClientProfile(): ProfileState {
   if (typeof window !== "undefined") {
     const shared = consumeSharedProfile();
     if (shared) return { profile: normalize(shared), preview: true };
   }
-  return { profile: loadStored() ?? defaultProfile(defaultYear), preview: false };
+  const stored = loadStored();
+  if (stored) return { profile: stored, preview: false };
+  const isSettlementPath = typeof window !== "undefined" && window.location.pathname.startsWith("/settlement");
+  return { profile: deterministicProfile(isSettlementPath ? settlementYearFor() : activeTaxYear()), preview: false };
 }
 
-/** 仅在客户端挂载后为 true（服务端渲染时为 false），用于避免 localStorage 造成的 hydration 不一致 */
+const profileBox = createExternalBox<ProfileState>(SERVER_STATE, initClientProfile, persistProfile);
+
+/** 仅在客户端挂载后为 true（服务端渲染时为 false） */
 export function useHydrated(): boolean {
   return useSyncExternalStore(
     () => () => {},
@@ -104,41 +146,47 @@ export function useHydrated(): boolean {
   );
 }
 
-/** 只能在客户端组件挂载后调用（见 useHydrated） */
-export function useProfile(opts?: { defaultYear?: number }) {
-  const fallbackYear = opts?.defaultYear;
-  const [initial] = useState(() => loadInitial(fallbackYear));
-  const [profile, setProfile] = useState<Profile>(initial.profile);
-  /** 预览模式：数据来自链接，不写入本地存档，直到用户点「保留」 */
-  const [preview, setPreview] = useState(initial.preview);
+/** 首页与汇算页共用的 Profile 状态（纯 SSG 安全，无需等待 useHydrated） */
+export function useProfile(opts?: { settlement?: boolean }) {
+  const isSettlement = !!opts?.settlement;
+  useClearRestore();
+
+  const state = useSyncExternalStore(
+    profileBox.subscribe,
+    profileBox.getSnapshot,
+    () => (isSettlement ? SERVER_SETTLEMENT_STATE : SERVER_STATE),
+  );
+  const { profile, preview } = state;
   const ready = true;
 
-  useEffect(() => {
-    if (preview) return;
-    try {
-      localStorage.setItem(KEY, JSON.stringify(profile));
-    } catch {
-      /* ignore */
-    }
-  }, [profile, preview]);
+  const fallbackYear = useCallback(() => (isSettlement ? settlementYearFor() : activeTaxYear()), [isSettlement]);
+
+  const setProfile = useCallback((updater: Profile | ((prev: Profile) => Profile)) => {
+    profileBox.set((s) => ({
+      ...s,
+      profile: typeof updater === "function" ? updater(s.profile) : updater,
+    }));
+  }, []);
 
   /** 把预览中的数据保存为自己的存档 */
-  const keepPreview = useCallback(() => setPreview(false), []);
+  const keepPreview = useCallback(() => {
+    profileBox.set((s) => ({ ...s, preview: false }));
+  }, []);
+
   /** 放弃预览，换回本地存档 */
   const discardPreview = useCallback(() => {
-    setProfile(loadStored() ?? defaultProfile(fallbackYear));
-    setPreview(false);
+    profileBox.set({ profile: loadStored() ?? defaultProfile(fallbackYear()), preview: false });
   }, [fallbackYear]);
 
-  const patch = useCallback((p: Partial<Profile>) => setProfile((prev) => ({ ...prev, ...p })), []);
+  const patch = useCallback((p: Partial<Profile>) => setProfile((prev) => ({ ...prev, ...p })), [setProfile]);
   const patchSegment = useCallback(
     (id: string, p: Partial<Segment>) =>
       setProfile((prev) => ({ ...prev, segments: prev.segments.map((s) => (s.id === id ? { ...s, ...p } : s)) })),
-    [],
+    [setProfile],
   );
   const removeSegment = useCallback(
     (id: string) => setProfile((prev) => ({ ...prev, segments: prev.segments.filter((s) => s.id !== id) })),
-    [],
+    [setProfile],
   );
   const addSegment = useCallback(
     () =>
@@ -147,33 +195,34 @@ export function useProfile(opts?: { defaultYear?: number }) {
         const start = last ? Math.min(12, last.endMonth + 1) : 1;
         return { ...prev, segments: [...prev.segments, newSegment({ startMonth: start, endMonth: 12, monthlySalary: last?.monthlySalary ?? 20000 })] };
       }),
-    [],
+    [setProfile],
   );
   /** 用户主动换城市：房租扣除档位跟着新城市走（不在加载时调用，不覆盖已存数据） */
   const setCity = useCallback(
     (cityId: string) =>
       setProfile((prev) => ({ ...prev, cityId, deductions: { ...prev.deductions, rentTier: getCity(cityId).rentTier } })),
-    [],
+    [setProfile],
   );
   const patchDeductions = useCallback(
     (p: Partial<SpecialDeductions>) => setProfile((prev) => ({ ...prev, deductions: { ...prev.deductions, ...p } })),
-    [],
+    [setProfile],
   );
   const reset = useCallback(() => {
-    setPreview(false);
-    setProfile(defaultProfile(fallbackYear));
+    const next = defaultProfile(fallbackYear());
+    profileBox.set({ profile: next, preview: false });
   }, [fallbackYear]);
 
   return useMemo(
     () => ({ profile, ready, preview, keepPreview, discardPreview, patch, setCity, patchSegment, removeSegment, addSegment, patchDeductions, reset, setProfile }),
-    [profile, ready, preview, keepPreview, discardPreview, patch, setCity, patchSegment, removeSegment, addSegment, patchDeductions, reset],
+    [profile, ready, preview, keepPreview, discardPreview, patch, setCity, patchSegment, removeSegment, addSegment, patchDeductions, reset, setProfile],
   );
 }
 
-/** 当前年份进行到第几个月（用于区分实际/预测） */
-export function currentMonthFor(year: number): number {
-  const now = new Date();
-  if (year < now.getFullYear()) return 12;
-  if (year > now.getFullYear()) return 0;
-  return now.getMonth() + 1;
+/** 当前年份进行到第几个月（用于区分实际/预测）；可传入 SSR 安全的 today */
+export function currentMonthFor(year: number, today?: { year: number; month: number }): number {
+  const y = today ? today.year : new Date().getFullYear();
+  const m = today ? today.month : new Date().getMonth() + 1;
+  if (year < y) return 12;
+  if (year > y) return 0;
+  return m;
 }

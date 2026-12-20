@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { MONTH_NAMES, computeAll, getCity, sadMonthly } from "@/lib/tax";
 import type { Profile } from "@/lib/tax";
 import { currentMonthFor, useProfile } from "@/lib/store";
+import { useClientToday } from "@/lib/clientStore";
 import { settlementYearFor, yearOptions } from "@/lib/taxYear";
 import { scrollToEl } from "@/lib/scroll";
 import { fmtMoney } from "@/lib/format";
@@ -92,12 +93,14 @@ const STEPS = [
 ];
 
 export function SettlementTool() {
-  const targetYear = settlementYearFor();
-  const { profile, ready, preview, keepPreview, discardPreview, patch, setCity, patchSegment, removeSegment, addSegment, patchDeductions, reset } = useProfile({ defaultYear: targetYear });
+  const today = useClientToday();
+  const nowDate = useMemo(() => new Date(today.year, today.month - 1, today.day), [today.year, today.month, today.day]);
+  const targetYear = settlementYearFor(nowDate);
+  const { profile, ready, preview, keepPreview, discardPreview, patch, setCity, patchSegment, removeSegment, addSegment, patchDeductions, reset } = useProfile({ settlement: true });
   const [dismissedYearPrompt, setDismissedYearPrompt] = useState(false);
   const showYearPrompt = !preview && !dismissedYearPrompt && profile.year !== targetYear;
-  const yearOpts = yearOptions(profile.year).map((y) => ({ value: String(y), label: `${y} 年` }));
-  const currentMonth = currentMonthFor(profile.year);
+  const yearOpts = yearOptions(profile.year, nowDate).map((y) => ({ value: String(y), label: `${y} 年` }));
+  const currentMonth = currentMonthFor(profile.year, today);
   const result = useMemo(() => computeAll(profile, currentMonth), [profile, currentMonth]);
   const city = getCity(profile.cityId);
   const hasIncome = profile.segments.some((s) => s.monthlySalary > 0);
@@ -138,9 +141,8 @@ export function SettlementTool() {
   const scrollToResults = () => scrollToEl(resultsRef.current);
   const scrollToInputs = () => scrollToEl(inputsRef.current);
 
-  const today = new Date();
-  const dateText = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-  const host = typeof window !== "undefined" ? window.location.host : new URL(SITE).host;
+  const dateText = today.dateText;
+  const host = new URL(SITE).host;
   const fileName = `汇算清缴-${profile.year}-${dateText}.png`;
   const shareSegments = profile.segments.filter((s) => s.monthlySalary > 0);
   const shareSubtitle = `${city.name} · ${shareSegments
@@ -321,7 +323,7 @@ export function SettlementTool() {
 
         {/* 结果列 */}
         <div className="min-w-0 space-y-4 lg:sticky lg:top-6 lg:self-start" id="results" ref={resultsRef}>
-          <Card title={`${profile.year} 年汇算清缴预估`} subtitle="预扣金额由工作经历模拟，实际退补以申报结果为准。" action={<span className="text-xs text-muted">生成于 {dateText}</span>}>
+          <Card title={`${profile.year} 年汇算清缴预估`} subtitle="预扣金额由工作经历模拟，实际退补以申报结果为准。" action={dateText ? <span className="text-xs text-muted">生成于 {dateText}</span> : undefined}>
             {resultsBody}
           </Card>
           <p className="px-1 text-xs text-muted">

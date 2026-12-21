@@ -1,9 +1,10 @@
 "use client";
 
-import { MONTH_NAMES, getCity, type ResolvedSocial, type Segment, type SocialConfig } from "@/lib/tax";
+import { useState } from "react";
+import { MONTH_NAMES, getCity, type ResolvedSocial, type Segment, type SocialConfig, type SocialMode } from "@/lib/tax";
 import { salaryFor } from "@/lib/tax/withholding";
 import { fmtMoney } from "@/lib/format";
-import { Button, Details, Field, MonthSelect, NumberInput, TextInput } from "./ui";
+import { Button, Details, Field, MonthSelect, NumberInput, Segmented, TextInput } from "./ui";
 import { segmentColor } from "./Timeline";
 
 export function SegmentEditor({
@@ -29,16 +30,52 @@ export function SegmentEditor({
   const months = seg.endMonth - seg.startMonth + 1;
   const hasSample = !!seg.netSample;
   const monthsInSegment = Array.from({ length: months }, (_, i) => seg.startMonth + i);
+  const socialNormal = resolved?.monthly ?? 0;
+
   const overrideCount = monthsInSegment.filter((m) => seg.monthOverrides?.[m] !== undefined || seg.socialOverrides?.[m] !== undefined).length;
-  const negativeMonths = monthsInSegment.filter((m) => salaryFor(seg, m) - (seg.socialOverrides?.[m] ?? resolved?.monthly ?? 0) < 0);
+  const negativeMonths = monthsInSegment.filter((m) => salaryFor(seg, m) - (seg.socialOverrides?.[m] ?? socialNormal) < 0);
+  // 某月工资被改低（常见于半月入职 / 离职月），且该月五险一金仍是整月默认值 → 给出「未缴 ¥0」一键提示
+  const loweredFullSocialMonths = monthsInSegment.filter((m) => {
+    const o = seg.monthOverrides?.[m];
+    return o !== undefined && o < seg.monthlySalary * 0.85 && seg.socialOverrides?.[m] === undefined && socialNormal > 0;
+  });
+
+  // 年中调基快捷输入（如 7 月起五险一金变为新金额）
+  const defaultAdjustMonth = seg.startMonth <= 7 && seg.endMonth >= 7 ? 7 : Math.min(seg.endMonth, seg.startMonth + 1);
+  const [adjustMonth, setAdjustMonth] = useState(defaultAdjustMonth);
+  const [adjustAmount, setAdjustAmount] = useState<number | undefined>(undefined);
+  const effectiveAdjustMonth = Math.min(seg.endMonth, Math.max(seg.startMonth, adjustMonth));
+
+  const setMonthSocial = (m: number, val: number | undefined) => {
+    const next = { ...(seg.socialOverrides ?? {}) };
+    if (val === undefined) delete next[m];
+    else next[m] = Math.max(0, val);
+    onChange({ socialOverrides: Object.keys(next).length > 0 ? next : undefined });
+  };
+
+  const applyMidYearSocial = () => {
+    if (adjustAmount === undefined || adjustAmount < 0) return;
+    const next = { ...(seg.socialOverrides ?? {}) };
+    for (let m = effectiveAdjustMonth; m <= seg.endMonth; m++) {
+      if (Math.abs(adjustAmount - socialNormal) <= 0.5) delete next[m];
+      else next[m] = adjustAmount;
+    }
+    onChange({ socialOverrides: Object.keys(next).length > 0 ? next : undefined });
+  };
 
   const sourceTag = { preset: "估算", inferred: "反推", manual: "手填", inferFailed: "估算" }[resolved?.source ?? "preset"];
   const sourceLabel = {
-    preset: `按${city.name}参考值，公积金 ${((social.housingRate ?? city.housingRateDefault) * 100).toFixed(0)}%`,
+    preset: `${city.name}参考，公积金 ${((social.housingRate ?? city.housingRateDefault) * 100).toFixed(0)}%`,
     inferred: "",
     manual: "",
     inferFailed: "反推失败，改用参考值",
   }[resolved?.source ?? "preset"];
+
+  const socialModeOptions: { value: SocialMode; label: string }[] = [
+    { value: "auto", label: "城市参考" },
+    { value: "infer", label: "工资条反推" },
+    { value: "manual", label: "手动设置" },
+  ];
 
   return (
     <div className="rounded-xl border border-line bg-white p-4">
@@ -65,9 +102,10 @@ export function SegmentEditor({
         </Field>
       </div>
 
-      <div className="mt-2">
-        <Details summary={overrideCount > 0 ? `月份工资已调整（${overrideCount} 个月）` : "某些月份工资不同？"} open={overrideCount > 0}>
-          <div className="overflow-x-auto">
+      {/* 按月调整工资 & 离职/入职月五险一金 & 7 月调基 */}
+      <div className="mt-2.5">
+        <Details summary={overrideCount > 0 ? `已调整 ${overrideCount} 个月的工资 / 五险一金` : "某月工资不同、离职停缴或 7 月调基？"} open={overrideCount > 0}>
+          <div className="overflow-x-auto pb-1">
             <table className="w-full border-separate border-spacing-x-1.5 border-spacing-y-1 text-xs">
               <thead>
                 <tr>
@@ -81,64 +119,134 @@ export function SegmentEditor({
               </thead>
               <tbody>
                 <tr>
-                  <td className="whitespace-nowrap text-muted">税前</td>
+                  <td className="whitespace-nowrap text-muted">税前工资</td>
                   {monthsInSegment.map((m) => (
-                    <td key={m} className="min-w-[72px]">
+                    <td key={m} className="min-w-[78px]">
                       <NumberInput
                         dense
                         ariaLabel={`${MONTH_NAMES[m - 1]}税前工资`}
                         value={seg.monthOverrides?.[m]}
                         placeholder={String(seg.monthlySalary)}
                         step={1000}
+                        onEmpty={() => {
+                          const next = { ...(seg.monthOverrides ?? {}) };
+                          delete next[m];
+                          onChange({ monthOverrides: Object.keys(next).length > 0 ? next : undefined });
+                        }}
                         onChange={(v) => {
                           const next = { ...(seg.monthOverrides ?? {}) };
                           if (v > 0 && Math.abs(v - seg.monthlySalary) > 0.5) next[m] = v;
                           else delete next[m];
-                          onChange({ monthOverrides: next });
+                          onChange({ monthOverrides: Object.keys(next).length > 0 ? next : undefined });
                         }}
                       />
                     </td>
                   ))}
                 </tr>
-                {overrideCount > 0 && (
-                  <tr>
-                    <td className="whitespace-nowrap text-muted">五险一金</td>
-                    {monthsInSegment.map((m) => {
-                      const socialNormal = resolved?.monthly ?? 0;
-                      const negative = negativeMonths.includes(m);
-                      return (
-                        <td key={m}>
+                <tr>
+                  <td className="whitespace-nowrap align-top pt-1.5 text-muted">五险一金</td>
+                  {monthsInSegment.map((m) => {
+                    const overridden = seg.socialOverrides?.[m];
+                    const isZero = overridden === 0;
+                    const isFull = overridden === undefined;
+                    const negative = negativeMonths.includes(m);
+                    return (
+                      <td key={m} className="min-w-[78px] align-top">
+                        <div className="space-y-1">
+                          <div className="grid grid-cols-2 overflow-hidden rounded-md border border-line bg-paper text-[11px]">
+                            <button
+                              type="button"
+                              onClick={() => setMonthSocial(m, undefined)}
+                              className={`py-0.5 text-center transition-colors ${isFull ? "bg-white font-medium text-ink shadow-xs" : "text-muted hover:text-ink"}`}
+                            >
+                              整月
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setMonthSocial(m, 0)}
+                              className={`py-0.5 text-center transition-colors ${isZero ? "bg-accent text-white font-medium" : "text-muted hover:text-ink"}`}
+                            >
+                              未缴
+                            </button>
+                          </div>
                           <NumberInput
                             dense
                             ariaLabel={`${MONTH_NAMES[m - 1]}个人五险一金`}
-                            value={seg.socialOverrides?.[m]}
+                            value={overridden}
                             placeholder={String(Math.round(socialNormal))}
                             step={100}
                             className={negative ? "rounded-lg ring-2 ring-danger/50" : ""}
+                            onEmpty={() => setMonthSocial(m, undefined)}
                             onChange={(v) => {
-                              const next = { ...(seg.socialOverrides ?? {}) };
-                              if (v >= 0 && Math.abs(v - socialNormal) > 0.5) next[m] = v;
-                              else delete next[m];
-                              onChange({ socialOverrides: next });
+                              if (Math.abs(v - socialNormal) <= 0.5) setMonthSocial(m, undefined);
+                              else setMonthSocial(m, v);
                             }}
                           />
-                        </td>
-                      );
-                    })}
-                  </tr>
-                )}
+                        </div>
+                      </td>
+                    );
+                  })}
+                </tr>
               </tbody>
             </table>
           </div>
-          <p className="mt-1 text-xs text-muted">
-            留空按正常月薪 / 整月五险一金。
-            {negativeMonths.length > 0 && (
-              <span className="text-danger-text">{negativeMonths.map((m) => MONTH_NAMES[m - 1]).join("、")}到手为负：公司少扣的话，填当月实际五险一金。</span>
-            )}
-          </p>
+
+          {loweredFullSocialMonths.length > 0 && (
+            <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-accent/5 px-3 py-2 text-xs text-ink">
+              <span className="text-muted">
+                国内社保按自然月整月缴（不按在职天数折算）；若{loweredFullSocialMonths.map((m) => MONTH_NAMES[m - 1]).join("、")}已停缴：
+              </span>
+              {loweredFullSocialMonths.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setMonthSocial(m, 0)}
+                  className="rounded-full border border-accent bg-white px-2.5 py-0.5 font-medium text-accent-text hover:bg-accent/10"
+                >
+                  设 {MONTH_NAMES[m - 1]} 未缴（¥0）
+                </button>
+              ))}
+            </div>
+          )}
+
+          {negativeMonths.length > 0 && (
+            <p className="mt-1.5 text-xs text-danger-text">
+              {negativeMonths.map((m) => MONTH_NAMES[m - 1]).join("、")}到手为负：如当月未缴请点「未缴」，或填实际扣款。
+            </p>
+          )}
+
+          {months >= 2 && (
+            <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-line pt-2.5 text-xs">
+              <span className="text-muted">年中调基：从</span>
+              <MonthSelect
+                value={effectiveAdjustMonth}
+                min={seg.startMonth}
+                max={seg.endMonth}
+                onChange={setAdjustMonth}
+                className="h-8! w-20! text-xs!"
+              />
+              <span className="text-muted">起变为</span>
+              <div className="w-28">
+                <NumberInput
+                  dense
+                  ariaLabel="调基后个人五险一金"
+                  value={adjustAmount}
+                  placeholder={String(Math.round(socialNormal))}
+                  prefix="¥"
+                  step={100}
+                  onEmpty={() => setAdjustAmount(undefined)}
+                  onChange={setAdjustAmount}
+                />
+              </div>
+              <Button variant="secondary" className="h-8! min-h-0! px-2.5! text-xs!" disabled={adjustAmount === undefined} onClick={applyMidYearSocial}>
+                应用至 {MONTH_NAMES[seg.endMonth - 1]}
+              </Button>
+            </div>
+          )}
         </Details>
       </div>
 
+      {/* 五险一金：单层折叠 + 三态 Segmented，告别折叠套折叠 */}
       <div className="mt-3 rounded-lg bg-paper p-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 text-xs text-muted">
@@ -162,81 +270,96 @@ export function SegmentEditor({
         )}
 
         <div className="mt-3">
-          <Details summary="用工资条反推 / 手动设置" open={hasSample || social.mode === "manual"}>
-            <div className="mt-3 grid grid-cols-[1fr_1fr_auto] gap-2 sm:grid-cols-[1.2fr_0.8fr_1fr_auto]">
-              <Field label="某月到手">
-                <NumberInput
-                  value={seg.netSample?.amount}
-                  placeholder="税后到手"
-                  prefix="¥"
-                  onChange={(amount) =>
+          <Details summary="校准五险一金（工资条反推 / 手动设置）" open={hasSample || social.mode !== "auto"}>
+            <div className="space-y-3">
+              <Segmented
+                label="五险一金计算方式"
+                value={social.mode}
+                options={socialModeOptions}
+                onChange={(mode) => {
+                  if (mode === "auto") onChange({ netSample: undefined, social: { ...social, mode: "auto" } });
+                  else if (mode === "infer") {
                     onChange({
-                      netSample: { month: seg.netSample?.month ?? Math.min(seg.endMonth, Math.max(seg.startMonth, seg.startMonth + 1)), amount },
-                      social: { ...social, mode: amount > 0 ? "infer" : "auto" },
-                    })
-                  }
-                />
-              </Field>
-              <Field label="月份">
-                <MonthSelect
-                  value={seg.netSample?.month ?? seg.startMonth}
-                  min={seg.startMonth}
-                  max={seg.endMonth}
-                  onChange={(month) => onChange({ netSample: { month, amount: seg.netSample?.amount ?? 0 } })}
-                />
-              </Field>
-              <Field label="工资条个税" className="col-span-2 sm:col-span-1">
-                <NumberInput
-                  value={seg.netSample?.tax}
-                  placeholder="可选"
-                  prefix="¥"
-                  disabled={!hasSample}
-                  onChange={(tax) => seg.netSample && onChange({ netSample: { ...seg.netSample, tax: tax > 0 ? tax : tax === 0 ? 0 : undefined } })}
-                />
-              </Field>
-              <div className="mt-5">
-                {hasSample && (
-                  <Button variant="ghost" onClick={() => onChange({ netSample: undefined, social: { ...social, mode: "auto" } })} className="h-9 px-2">
-                    清除
-                  </Button>
-                )}
-              </div>
-            </div>
-            <p className="mt-1 text-xs text-muted">填一个普通月份的到手即可反推；再填个税就直接相减，不用猜。</p>
+                      netSample: seg.netSample ?? { month: Math.min(seg.endMonth, Math.max(seg.startMonth, seg.startMonth + 1)), amount: 0 },
+                      social: { ...social, mode: "infer" },
+                    });
+                  } else patchSocial({ mode: "manual" });
+                }}
+              />
 
-            <div className="mt-3">
-              <Details summary={social.mode === "manual" ? "手动设置（已启用）" : "手动填社保 / 公积金"} open={social.mode === "manual"}>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                  <div className="col-span-2 space-y-1 sm:col-span-3">
-                    <p className="text-xs font-medium text-muted">模式</p>
-                    <div className="flex flex-wrap gap-2 text-xs">
-                      {(["auto", "infer", "manual"] as const).map((m) => (
-                        <button
-                          key={m}
-                          type="button"
-                          onClick={() => patchSocial({ mode: m })}
-                          disabled={m === "infer" && !hasSample}
-                          className={`rounded-md border px-2 py-1 ${social.mode === m ? "border-accent bg-accent/10 text-accent-text" : "border-line text-muted"} disabled:opacity-40`}
-                        >
-                          {m === "auto" ? "城市参考值" : m === "infer" ? "由到手反推" : "手动"}
-                        </button>
-                      ))}
+              {social.mode === "auto" && (
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="公积金比例" hint={`${city.name}常见 ${(city.housingRateDefault * 100).toFixed(0)}%`}>
+                    <NumberInput value={Math.round((social.housingRate ?? city.housingRateDefault) * 100)} suffix="%" onChange={(v) => patchSocial({ housingRate: Math.min(20, Math.max(0, v)) / 100 })} />
+                  </Field>
+                  <Field label="补充公积金" hint="没有填 0">
+                    <NumberInput value={Math.round((social.supplementaryHousingRate ?? 0) * 100)} suffix="%" onChange={(v) => patchSocial({ supplementaryHousingRate: Math.min(20, Math.max(0, v)) / 100 })} />
+                  </Field>
+                </div>
+              )}
+
+              {social.mode === "infer" && (
+                <div className="space-y-1.5">
+                  <div className="grid grid-cols-[1fr_1fr_auto] gap-2 sm:grid-cols-[1.2fr_0.8fr_1fr_auto]">
+                    <Field label="某月到手">
+                      <NumberInput
+                        value={seg.netSample?.amount}
+                        placeholder="税后到手"
+                        prefix="¥"
+                        onChange={(amount) =>
+                          onChange({
+                            netSample: { month: seg.netSample?.month ?? Math.min(seg.endMonth, Math.max(seg.startMonth, seg.startMonth + 1)), amount, tax: seg.netSample?.tax },
+                            social: { ...social, mode: "infer" },
+                          })
+                        }
+                      />
+                    </Field>
+                    <Field label="月份">
+                      <MonthSelect
+                        value={seg.netSample?.month ?? seg.startMonth}
+                        min={seg.startMonth}
+                        max={seg.endMonth}
+                        onChange={(month) => onChange({ netSample: { month, amount: seg.netSample?.amount ?? 0, tax: seg.netSample?.tax } })}
+                      />
+                    </Field>
+                    <Field label="工资条个税" className="col-span-2 sm:col-span-1">
+                      <NumberInput
+                        value={seg.netSample?.tax}
+                        placeholder="可选"
+                        prefix="¥"
+                        onEmpty={() => seg.netSample && onChange({ netSample: { ...seg.netSample, tax: undefined } })}
+                        onChange={(tax) => seg.netSample && onChange({ netSample: { ...seg.netSample, tax } })}
+                      />
+                    </Field>
+                    <div className="mt-5">
+                      {hasSample && (
+                        <Button variant="ghost" onClick={() => onChange({ netSample: undefined, social: { ...social, mode: "auto" } })} className="h-9 px-2">
+                          清除
+                        </Button>
+                      )}
                     </div>
                   </div>
-                  <Field label="五险一金合计" hint="工资条上的个人合计；填了就不看下面的明细" className="col-span-2 sm:col-span-3">
+                  <p className="text-xs text-muted">填一个普通月份的到手即可反推；填上个税可直接相减。</p>
+                </div>
+              )}
+
+              {social.mode === "manual" && (
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  <Field label="五险一金合计" hint="填了优先按合计算" className="col-span-2 sm:col-span-3">
                     <NumberInput
                       value={social.totalMonthly}
                       placeholder="元 / 月"
                       prefix="¥"
                       step={100}
+                      onEmpty={() => patchSocial({ totalMonthly: undefined })}
                       onChange={(v) => patchSocial(v > 0 ? { totalMonthly: v, mode: "manual" } : { totalMonthly: undefined })}
                     />
                   </Field>
-                  <Field label="社保基数" hint={`${city.name}参考 ${city.socialMin}–${city.socialMax}`}>
-                    <NumberInput value={social.socialBase} placeholder="=月薪(封顶)" onChange={(v) => patchSocial({ socialBase: v || undefined, mode: "manual" })} />
+                  <Field label="社保基数" hint={`${city.socialMin}–${city.socialMax}`}>
+                    <NumberInput value={social.socialBase} placeholder="=月薪" onEmpty={() => patchSocial({ socialBase: undefined })} onChange={(v) => patchSocial({ socialBase: v || undefined, mode: "manual" })} />
                   </Field>
-                  <Field label="公积金基数" hint={`参考上限 ${city.housingMax}`}>
-                    <NumberInput value={social.housingBase} placeholder="=月薪(封顶)" onChange={(v) => patchSocial({ housingBase: v || undefined, mode: "manual" })} />
+                  <Field label="公积金基数" hint={`上限 ${city.housingMax}`}>
+                    <NumberInput value={social.housingBase} placeholder="=月薪" onEmpty={() => patchSocial({ housingBase: undefined })} onChange={(v) => patchSocial({ housingBase: v || undefined, mode: "manual" })} />
                   </Field>
                   <Field label="公积金比例">
                     <NumberInput value={Math.round((social.housingRate ?? city.housingRateDefault) * 100)} suffix="%" onChange={(v) => patchSocial({ housingRate: Math.min(20, Math.max(0, v)) / 100 })} />
@@ -245,18 +368,18 @@ export function SegmentEditor({
                     <NumberInput value={Math.round((social.supplementaryHousingRate ?? 0) * 100)} suffix="%" onChange={(v) => patchSocial({ supplementaryHousingRate: Math.min(20, Math.max(0, v)) / 100 })} />
                   </Field>
                   <div className="space-y-1">
-                    <p className="text-xs font-medium text-muted">养老 / 医疗 / 失业（个人比例，%）</p>
+                    <p className="text-xs font-medium text-muted">养老 / 医疗 / 失业（%）</p>
                     <div className="flex gap-1">
                       <NumberInput ariaLabel="养老个人比例（%）" value={+(((social.pensionRate ?? city.pensionRate) * 100).toFixed(2))} step={0.5} onChange={(v) => patchSocial({ pensionRate: v / 100 })} />
                       <NumberInput ariaLabel="医疗个人比例（%）" value={+(((social.medicalRate ?? city.medicalRate) * 100).toFixed(2))} step={0.5} onChange={(v) => patchSocial({ medicalRate: v / 100 })} />
                       <NumberInput ariaLabel="失业个人比例（%）" value={+(((social.unemploymentRate ?? city.unemploymentRate) * 100).toFixed(2))} step={0.1} onChange={(v) => patchSocial({ unemploymentRate: v / 100 })} />
                     </div>
                   </div>
-                  <Field label="其他税前扣除" hint="企业年金个人部分等，元/月">
+                  <Field label="其他税前扣除" hint="企业年金等，元/月">
                     <NumberInput value={social.extraMonthly} placeholder="0" onChange={(v) => patchSocial({ extraMonthly: v })} />
                   </Field>
                 </div>
-              </Details>
+              )}
             </div>
           </Details>
         </div>
@@ -266,7 +389,7 @@ export function SegmentEditor({
         <Details summary="年终奖与应届设置" open={!!seg.bonus || !!seg.firstJobOfYear}>
           <div className="mt-3 grid grid-cols-2 gap-3">
             <Field label="年终奖（可选）">
-              <NumberInput value={seg.bonus} placeholder="0" prefix="¥" step={5000} onChange={(bonus) => onChange({ bonus, bonusMonth: seg.bonusMonth ?? seg.endMonth })} />
+              <NumberInput value={seg.bonus} placeholder="0" prefix="¥" step={5000} onEmpty={() => onChange({ bonus: undefined })} onChange={(bonus) => onChange({ bonus, bonusMonth: seg.bonusMonth ?? seg.endMonth })} />
             </Field>
             <Field label="发放月份">
               <MonthSelect value={Math.min(seg.endMonth, Math.max(seg.startMonth, seg.bonusMonth ?? seg.endMonth))} min={seg.startMonth} max={seg.endMonth} onChange={(bonusMonth) => onChange({ bonusMonth })} />

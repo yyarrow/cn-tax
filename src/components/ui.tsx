@@ -73,6 +73,7 @@ const numberShellDense = "h-8 gap-1 px-1.5 text-[13px]";
 export function NumberInput({
   value,
   onChange,
+  onEmpty,
   prefix,
   suffix,
   min = 0,
@@ -86,6 +87,8 @@ export function NumberInput({
 }: {
   value: number | undefined;
   onChange: (v: number) => void;
+  /** 传了则在输入框被清空时调用（用于区分「恢复默认」与「填 0」） */
+  onEmpty?: () => void;
   prefix?: string;
   suffix?: string;
   min?: number;
@@ -182,7 +185,10 @@ export function NumberInput({
           setText(clean);
           const n = parseNumeric(clean);
           if (n !== undefined) emit(n);
-          else if (clean === "") emit(0);
+          else if (clean === "") {
+            if (onEmpty) onEmpty();
+            else emit(0);
+          }
         }}
       />
       {unit && (

@@ -1,6 +1,6 @@
 "use client";
 
-import { ExampleHint } from "./ExampleHint";
+import { ExampleBadge } from "./ExampleHint";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MONTH_NAMES, computeAll, getCity, sadMonthly } from "@/lib/tax";
 import type { Profile } from "@/lib/tax";
@@ -10,7 +10,7 @@ import { settlementYearFor, yearOptions } from "@/lib/taxYear";
 import { scrollToEl } from "@/lib/scroll";
 import { fmtMoney } from "@/lib/format";
 import { SITE, buildShareUrl } from "@/lib/share";
-import { Button, Card, CopyButton, Field, MobileBar, Segmented } from "./ui";
+import { Button, Card, CopyButton, MobileBar, Segmented } from "./ui";
 import { AnimatedMoney } from "./AnimatedMoney";
 import { CityPicker } from "./CityPicker";
 import { ShareModal } from "./ShareModal";
@@ -130,6 +130,8 @@ export function SettlementTool() {
   const resultsRef = useRef<HTMLDivElement>(null);
   const [resultsVisible, setResultsVisible] = useState(false);
   const [showShare, setShowShare] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const menuRef = useRef<HTMLDetailsElement>(null);
 
   useEffect(() => {
     const el = resultsRef.current;
@@ -276,23 +278,50 @@ export function SettlementTool() {
         </ShareModal>
       )}
 
-      <div className="mb-5 flex flex-wrap items-start justify-end gap-2">
-        <Field label="汇算年度">
+      {/* 精简顶栏：与首页一致 */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <CityPicker value={profile.cityId} onChange={(id) => setCity(id)} className="w-32 sm:w-36" ariaLabel="工作城市" />
           <Segmented label="汇算年度" value={String(profile.year)} options={yearOpts} onChange={(v) => patch({ year: Number(v) })} />
-        </Field>
-        <Field label="工作城市">
-          <CityPicker value={profile.cityId} onChange={(id) => setCity(id)} className="w-36" />
-        </Field>
-        <CopyButton text={() => buildShareUrl(profile, "settlement")} className="mt-5 h-9" />
-        <Button variant="primary" onClick={() => setShowShare(true)} className="mt-5 h-9">
-          分享报告
-        </Button>
-        <Button variant="ghost" onClick={() => confirm("清空所有输入，恢复默认？") && reset()} className="mt-5 h-9">
-          重置
-        </Button>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button variant="primary" onClick={() => setShowShare(true)} className="h-9">
+            分享报告
+          </Button>
+          <details
+            ref={menuRef}
+            className="relative"
+            onToggle={(e) => {
+              if (!e.currentTarget.open) setConfirmReset(false);
+            }}
+          >
+            <summary
+              aria-label="更多操作"
+              className="inline-flex h-9 min-h-11 cursor-pointer list-none items-center justify-center rounded-lg border border-line bg-white px-2.5 text-sm font-medium text-muted hover:bg-paper hover:text-ink sm:min-h-0 [&::-webkit-details-marker]:hidden"
+            >
+              ⋯
+            </summary>
+            <div className="pop-in absolute right-0 top-full z-30 mt-1.5 flex w-40 flex-col gap-1 rounded-xl border border-line bg-white p-1.5 shadow-lg">
+              <CopyButton text={() => buildShareUrl(profile, "settlement")} variant="ghost" className="w-full justify-start" />
+              <Button
+                variant={confirmReset ? "danger" : "ghost"}
+                className="w-full justify-start"
+                onClick={() => {
+                  if (!confirmReset) {
+                    setConfirmReset(true);
+                    return;
+                  }
+                  reset();
+                  setConfirmReset(false);
+                  if (menuRef.current) menuRef.current.open = false;
+                }}
+              >
+                {confirmReset ? "确认清空？" : "重置数据"}
+              </Button>
+            </div>
+          </details>
+        </div>
       </div>
-
-      <ExampleHint storageKeys={["cn-tax-profile-v1"]} enabled={!preview} />
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         {/* 输入列 */}
@@ -328,7 +357,16 @@ export function SettlementTool() {
 
         {/* 结果列 */}
         <div className="min-w-0 space-y-4 lg:sticky lg:top-6 lg:self-start" id="results" ref={resultsRef}>
-          <Card title={`${profile.year} 年汇算清缴预估`} subtitle="预扣金额由工作经历模拟，实际退补以申报结果为准。" action={dateText ? <span className="text-xs text-muted">生成于 {dateText}</span> : undefined}>
+          <Card
+            title={`${profile.year} 年汇算清缴预估`}
+            subtitle="预扣金额由工作经历模拟，实际退补以申报结果为准。"
+            action={
+              <div className="flex items-center gap-2">
+                <ExampleBadge storageKeys={["cn-tax-profile-v1"]} enabled={!preview} />
+                {dateText && <span className="text-xs text-muted">{dateText}</span>}
+              </div>
+            }
+          >
             {resultsBody}
           </Card>
           <p className="px-1 text-xs text-muted">

@@ -24,8 +24,8 @@ export default function Page() {
       <JsonLd data={faqLd(faq)} />
       <JsonLd data={breadcrumbLd([{ name: "个税规划器", path: "/" }, { name: "养老金计算器", path: "/pension" }])} />
       <Hero current="/pension" title="养老金计算器" subtitle="估算延迟退休每月养老金 · 对比不同城市领取差额" />
-      <PensionExplainer />
       <PensionClient />
+      <PensionExplainer />
       <Article title="养老金怎么算、延迟退休几岁、换个城市退休差多少" current="/pension">
         <PensionArticle />
       </Article>

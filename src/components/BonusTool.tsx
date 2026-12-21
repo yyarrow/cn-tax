@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ExampleHint } from "./ExampleHint";
+import { ExampleBadge } from "./ExampleHint";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { bonusSeparateTax, bonusTrapZones, computeAll, getCity, round2, sadMonthly } from "@/lib/tax";
 import { findTrap } from "@/lib/tax/bonus";
@@ -251,15 +251,6 @@ export function BonusTool() {
         </ShareModal>
       )}
 
-      <div className="mb-5 flex flex-wrap items-center justify-end gap-2">
-        <CopyButton text={() => buildBonusShareUrl(input)} className="h-9" />
-        <Button variant="primary" className="h-9" onClick={() => setShowShare(true)}>
-          分享报告
-        </Button>
-      </div>
-
-      <ExampleHint storageKeys={["cn-tax-bonus-v1", "cn-tax-profile-v1"]} enabled={!fromShare} text="当前为示例数据（月薪 2.5 万、年终奖 5 万）。改成你自己的城市、月薪和年终奖，再看结果。" />
-
       <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:grid-rows-[auto_1fr]">
         {/* 输入 */}
         <div className="min-w-0 space-y-3 lg:col-start-1 lg:row-start-1" ref={inputsRef}>
@@ -271,7 +262,7 @@ export function BonusTool() {
               <Field label="税前月薪">
                 <NumberInput value={input.monthlySalary} onChange={(monthlySalary) => patch({ monthlySalary })} prefix="¥" step={1000} />
               </Field>
-              <Field label="年终奖" hint="支持 5w / 5万">
+              <Field label="年终奖" className="col-span-2 sm:col-span-1">
                 <NumberInput value={input.bonus} onChange={(bonus) => patch({ bonus })} prefix="¥" step={10000} />
               </Field>
             </div>
@@ -335,7 +326,22 @@ export function BonusTool() {
           id="results"
           ref={resultsRef}
         >
-          <Card title="年终奖测算" action={dateText ? <span className="text-xs text-muted">生成于 {dateText}</span> : undefined}>
+          <Card
+            title={
+              <span className="inline-flex items-center gap-2">
+                年终奖测算
+                <ExampleBadge storageKeys={["cn-tax-bonus-v1", "cn-tax-profile-v1"]} enabled={!fromShare} />
+              </span>
+            }
+            action={
+              <div className="flex items-center gap-1.5">
+                <CopyButton text={() => buildBonusShareUrl(input)} className="h-8! min-h-0! px-2.5! text-xs!" />
+                <Button variant="primary" className="h-8! min-h-0! px-2.5! text-xs!" onClick={() => setShowShare(true)}>
+                  分享报告
+                </Button>
+              </div>
+            }
+          >
             {resultsBody()}
           </Card>
 

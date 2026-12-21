@@ -1,6 +1,6 @@
 "use client";
 
-import { ExampleHint } from "./ExampleHint";
+import { ExampleBadge } from "./ExampleHint";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { computeAll, getCity } from "@/lib/tax";
 import { currentMonthFor, useProfile } from "@/lib/store";
@@ -65,22 +65,32 @@ export function App() {
 
   const inputsRef = useRef<HTMLDivElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
+  const mobileHeroRef = useRef<HTMLDivElement>(null);
   const [resultsVisible, setResultsVisible] = useState(false);
+  const [mobileHeroVisible, setMobileHeroVisible] = useState(false);
   useEffect(() => {
     if (!hasIncome) return;
-    const el = resultsRef.current;
-    if (!el || typeof IntersectionObserver === "undefined") return;
-    const obs = new IntersectionObserver(([entry]) => setResultsVisible(entry.isIntersecting), { threshold: 0.15 });
-    obs.observe(el);
+    if (typeof IntersectionObserver === "undefined") return;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.target === resultsRef.current) setResultsVisible(entry.isIntersecting);
+          if (entry.target === mobileHeroRef.current) setMobileHeroVisible(entry.isIntersecting);
+        }
+      },
+      { threshold: 0.15 },
+    );
+    if (resultsRef.current) obs.observe(resultsRef.current);
+    if (mobileHeroRef.current) obs.observe(mobileHeroRef.current);
     return () => obs.disconnect();
-  }, [hasIncome]);
+  }, [hasIncome, showFull]);
   const scrollToResults = () => scrollToEl(resultsRef.current);
   const scrollToInputs = () => scrollToEl(inputsRef.current);
 
   const settlement = result.annual.settlement;
   const settlementDot = settlement < -0.5 ? "bg-good" : settlement > 0.5 ? "bg-danger" : "bg-line";
   const settlementText = settlement < -0.5 ? `退税 +${fmtMoney(-settlement)}` : settlement > 0.5 ? `补税 ${fmtMoney(settlement)}` : "无退补";
-  const showBar = hasIncome && !showReport;
+  const showBar = hasIncome && !showReport && !mobileHeroVisible;
 
   return (
     <div className={`app-root mx-auto max-w-6xl px-4 pt-4 transition-opacity duration-(--dur-base) sm:px-6 pb-10 ${ready ? "opacity-100" : "opacity-0"}`}>
@@ -154,8 +164,6 @@ export function App() {
           </details>
         </div>
       </div>
-
-      <ExampleHint storageKeys={["cn-tax-profile-v1"]} enabled={!preview} />
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         {/* 输入列 */}
@@ -235,7 +243,7 @@ export function App() {
 
               {/* 手机首屏即时结论卡：不用划过扣除表单就能在首屏看到结果 */}
               {hasIncome && (
-                <div className="rounded-2xl bg-ink px-4 py-3.5 text-white lg:hidden">
+                <div ref={mobileHeroRef} className="rounded-2xl bg-ink px-4 py-3.5 text-white lg:hidden">
                   <div className="flex items-baseline justify-between gap-3">
                     <div>
                       <div className="text-xs text-white/70">{profile.year} 年全年到手</div>
@@ -325,7 +333,11 @@ export function App() {
         {/* 结果列 */}
         <div className="min-w-0 space-y-5 lg:sticky lg:top-6 lg:self-start" id="results" ref={resultsRef}>
           <>
-              <Card title={`${profile.year} 年全年测算`} subtitle={currentMonth > 0 && currentMonth < 12 ? `按已填收入估算，${currentMonth === 11 ? "12" : `${currentMonth + 1}–12`} 月为预测。` : undefined}>
+              <Card
+                title={`${profile.year} 年全年测算`}
+                subtitle={currentMonth > 0 && currentMonth < 12 ? `按已填收入估算，${currentMonth === 11 ? "12" : `${currentMonth + 1}–12`} 月为预测。` : undefined}
+                action={<ExampleBadge storageKeys={["cn-tax-profile-v1"]} enabled={!preview} />}
+              >
                 {!hasIncome && <Hint>先在左侧填一段工作和税前月薪，下面的数字会实时更新。</Hint>}
                 <div className={hasIncome ? "" : "mt-3"}>
                   <Summary a={result.annual} />

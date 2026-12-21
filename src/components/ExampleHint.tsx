@@ -1,11 +1,19 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 const noopSubscribe = () => () => {};
 
-/** 仅在没有存档或分享数据的首次打开提示；服务端不渲染（避免爬虫抓取提示语），开始修改后收起。 */
-export function ExampleHint({ storageKeys, enabled = true, text = "当前为示例数据。请修改收入、城市和扣除项目，再查看你的测算结果。" }: { storageKeys: string[]; enabled?: boolean; text?: string }) {
+/** 仅在无本地存档、且未修改输入前显示轻量「示例」标签；服务端不渲染（避免爬虫抓取）。 */
+export function ExampleBadge({
+  storageKeys,
+  enabled = true,
+  label = "示例数据",
+}: {
+  storageKeys: string[];
+  enabled?: boolean;
+  label?: string;
+}) {
   const isFreshClient = useSyncExternalStore(
     noopSubscribe,
     () => {
@@ -19,37 +27,27 @@ export function ExampleHint({ storageKeys, enabled = true, text = "当前为示�
     () => false,
   );
   const [dismissed, setDismissed] = useState(false);
-  const [gone, setGone] = useState(false);
-  const visible = isFreshClient && !dismissed;
-  const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const container = ref.current?.parentElement;
-    if (!container) return;
+    if (!isFreshClient || dismissed) return;
     const dismiss = () => setDismissed(true);
-    container.addEventListener("input", dismiss);
-    container.addEventListener("change", dismiss);
+    document.addEventListener("input", dismiss, { once: true });
+    document.addEventListener("change", dismiss, { once: true });
     return () => {
-      container.removeEventListener("input", dismiss);
-      container.removeEventListener("change", dismiss);
+      document.removeEventListener("input", dismiss);
+      document.removeEventListener("change", dismiss);
     };
-  }, [isFreshClient]);
+  }, [isFreshClient, dismissed]);
 
-  if (!isFreshClient || gone || !enabled) return null;
+  if (!isFreshClient || dismissed || !enabled) return null;
   return (
-    <div
-      ref={ref}
-      className="collapse-grid"
-      data-collapsed={!visible}
-      onTransitionEnd={(e) => {
-        if (!visible && e.target === e.currentTarget && e.propertyName === "grid-template-rows") setGone(true);
-      }}
-    >
-      <div>
-        <p role="note" className="mb-5 rounded-xl border border-accent/20 bg-accent/5 px-4 py-2.5 text-sm leading-relaxed text-accent-text">
-          {text}
-        </p>
-      </div>
-    </div>
+    <span className="inline-flex items-center rounded-full bg-accent/10 px-2 py-0.5 text-xs font-medium text-accent-text">
+      {label}
+    </span>
   );
+}
+
+/** 兼容旧引用：保留导出但不再占满整行 */
+export function ExampleHint({ storageKeys, enabled = true }: { storageKeys: string[]; enabled?: boolean; text?: string }) {
+  return <ExampleBadge storageKeys={storageKeys} enabled={enabled} />;
 }

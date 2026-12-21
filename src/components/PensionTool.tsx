@@ -26,7 +26,7 @@ import { Button, Card, CopyButton, Details, Field, Hint, MobileBar, MonthSelect,
 import { AnimatedMoney } from "./AnimatedMoney";
 import { SplitBar } from "./SplitBar";
 import { CityPicker } from "./CityPicker";
-import { ExampleHint } from "./ExampleHint";
+import { ExampleBadge } from "./ExampleHint";
 import { ScenarioChart, type ScenarioMode } from "./ScenarioChart";
 import { ShareModal } from "./ShareModal";
 
@@ -541,28 +541,27 @@ export function PensionTool() {
         </ShareModal>
       )}
 
-      <div className="mb-2 grid grid-cols-2 items-end gap-2 sm:flex sm:flex-wrap sm:justify-end">
-        <Field label="工作城市" className="min-w-0">
-          <CityPicker value={input.cityId} onChange={(id) => patch({ cityId: id })} className="w-full sm:w-36" ariaLabel="工作城市" />
-        </Field>
-        <Field label="退休城市" className="min-w-0">
-          <CityPicker value={input.receiveCityId} onChange={(id) => patch({ receiveCityId: id })} className="w-full sm:w-36" ariaLabel="退休城市" />
-        </Field>
-        <div className="col-span-2 grid grid-cols-2 gap-2 sm:contents">
-          <CopyButton text={() => buildPensionShareUrl(input)} className="h-9 w-full sm:w-auto" />
-          <Button variant="primary" className="h-9 w-full justify-center sm:w-auto" onClick={() => setShowShare(true)}>
-            分享报告
-          </Button>
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-end">
+          <Field label="工作城市" className="min-w-0">
+            <CityPicker value={input.cityId} onChange={(id) => patch({ cityId: id })} className="w-full sm:w-36" ariaLabel="工作城市" />
+          </Field>
+          <Field label="退休城市" className="min-w-0">
+            <CityPicker value={input.receiveCityId} onChange={(id) => patch({ receiveCityId: id })} className="w-full sm:w-36" ariaLabel="退休城市" />
+          </Field>
+        </div>
+        <div className="flex w-full items-center justify-between gap-2 sm:w-auto">
+          <button type="button" className="text-xs text-accent-text hover:underline" onClick={openReceiveRules}>
+            {fallbackRegion ? `暂按全国均估算 · 领取地规则 ›` : `领取地规则 ›`}
+          </button>
+          <div className="flex items-center gap-1.5">
+            <CopyButton text={() => buildPensionShareUrl(input)} className="h-9" />
+            <Button variant="primary" className="h-9" onClick={() => setShowShare(true)}>
+              分享报告
+            </Button>
+          </div>
         </div>
       </div>
-      <p className="mb-5 text-xs text-muted sm:text-right">
-        {fallbackRegion && <span className="mr-2">暂无{receiveCity.name}的计发基数，结果按全国平均估算。</span>}
-        <button type="button" className="text-accent-text hover:underline" onClick={openReceiveRules}>
-          在哪领由户籍和缴费年限决定 ›
-        </button>
-      </p>
-
-      <ExampleHint storageKeys={["cn-tax-pension-v1", "cn-tax-profile-v1"]} enabled={!fromShare} text="当前为示例数据。改成你的出生年月、工资，并按参保地填上社保 App 里查到的缴费月数和账户金额，结果才准。" />
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start">
         {/* 输入 */}
@@ -819,7 +818,15 @@ export function PensionTool() {
 
         {/* 结果 */}
         <div className="min-w-0 space-y-4 lg:sticky lg:top-6 lg:self-start" id="results" ref={resultsRef}>
-          <Card title="养老金预估" action={dateText ? <span className="text-xs text-muted">生成于 {dateText}</span> : undefined}>
+          <Card
+            title={
+              <span className="inline-flex items-center gap-2">
+                养老金预估
+                <ExampleBadge storageKeys={["cn-tax-pension-v1", "cn-tax-profile-v1"]} enabled={!fromShare} />
+              </span>
+            }
+            action={dateText ? <span className="text-xs text-muted">{dateText}</span> : undefined}
+          >
             {summaryBody}
             <div className="mt-3">
               <Details summary="养老金是怎么发的？「相当于今天的」是什么意思">

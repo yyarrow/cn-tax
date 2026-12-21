@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ExampleHint } from "./ExampleHint";
+import { ExampleBadge } from "./ExampleHint";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BENEFIT_MAX, SOE_PRESET, compareOffers, getCity, sadMonthly } from "@/lib/tax";
 import type { OfferInput, OfferResult } from "@/lib/tax";
@@ -184,7 +184,7 @@ export function OfferCompare() {
       <section className="py-4">
         <h3 className="text-sm font-semibold text-ink">全年总回报</h3>
         <p className="mt-1 text-xs leading-relaxed text-muted">
-          = 全年到手 + 公积金（个人 + 单位）+ 年金（个人 + 单位）+ 非现金福利估值。公积金、年金是账户里的钱，取用受限：公积金一般用于买房 / 租房提取，年金退休后才能领。
+          含全年到手 + 双边公积金 + 双边年金 + 非现金福利估值。
         </p>
         <div className="mt-1 divide-y divide-line">
           {items.map(({ r, name, color }) => (
@@ -306,15 +306,6 @@ export function OfferCompare() {
         </ShareModal>
       )}
 
-      <div className="mb-5 flex flex-wrap items-center justify-end gap-2">
-        <CopyButton text={() => buildOfferShareUrl(offers)} className="h-9" />
-        <Button variant="primary" className="h-9" onClick={() => setShowShare(true)}>
-          分享报告
-        </Button>
-      </div>
-
-      <ExampleHint storageKeys={["cn-tax-offers-v1", "cn-tax-profile-v1"]} enabled={!fromShare} text="当前为示例数据：Offer B 按月薪涨 20%、不带年终奖预填。改成你手上两份 offer 的真实数字再比较。" />
-
       <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         {/* 输入列 */}
         <div className="min-w-0 space-y-4" ref={inputsRef}>
@@ -345,13 +336,13 @@ export function OfferCompare() {
                   <Field label="税前月薪">
                     <NumberInput value={o.monthlySalary} onChange={(monthlySalary) => patchOffer(o.id, { monthlySalary })} prefix="¥" step={1000} />
                   </Field>
-                  <Field label="年终奖" hint="按全年一次性奖金，自动选更省的计税方式">
+                  <Field label="年终奖">
                     <NumberInput value={o.bonus} onChange={(bonus) => patchOffer(o.id, { bonus })} prefix="¥" step={10000} />
                   </Field>
-                  <Field label="签字费 / 入职奖金" hint="首月随工资计税">
+                  <Field label="签字费 / 入职奖金">
                     <NumberInput value={o.signOn} onChange={(signOn) => patchOffer(o.id, { signOn })} prefix="¥" step={10000} />
                   </Field>
-                  <Field label="期权 / RSU 年均归属" hint="按并入工资计税估算">
+                  <Field label="期权 / RSU 年均归属">
                     <NumberInput value={o.equityPerYear} onChange={(equityPerYear) => patchOffer(o.id, { equityPerYear })} prefix="¥" step={10000} />
                   </Field>
                 </div>
@@ -433,7 +424,22 @@ export function OfferCompare() {
 
         {/* 结果列 */}
         <div className="min-w-0 space-y-4 lg:sticky lg:top-6 lg:self-start" id="results" ref={resultsRef}>
-          <Card title="Offer 税后对比" action={dateText ? <span className="text-xs text-muted">生成于 {dateText}</span> : undefined}>
+          <Card
+            title={
+              <span className="inline-flex items-center gap-2">
+                Offer 税后对比
+                <ExampleBadge storageKeys={["cn-tax-offers-v1", "cn-tax-profile-v1"]} enabled={!fromShare} />
+              </span>
+            }
+            action={
+              <div className="flex items-center gap-1.5">
+                <CopyButton text={() => buildOfferShareUrl(offers)} className="h-8! min-h-0! px-2.5! text-xs!" />
+                <Button variant="primary" className="h-8! min-h-0! px-2.5! text-xs!" onClick={() => setShowShare(true)}>
+                  分享报告
+                </Button>
+              </div>
+            }
+          >
             {resultsBody}
           </Card>
 

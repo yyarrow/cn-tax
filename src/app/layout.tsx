@@ -61,7 +61,7 @@ export const viewport: Viewport = {
 };
 
 const RESTORE_SCRIPT =
-  'try{if(/[#&][sbwpo]=/.test(location.hash)||["cn-tax-profile-v1","cn-tax-bonus-v1","cn-tax-salary-v1","cn-tax-offers-v1","cn-tax-pension-v1"].some(function(k){return localStorage.getItem(k)}))document.documentElement.dataset.restore="1"}catch(e){}';
+  'try{if(/[#&][sbwpo]=/.test(location.hash)||/[?&]city=/.test(location.search)||["cn-tax-profile-v1","cn-tax-bonus-v1","cn-tax-salary-v1","cn-tax-offers-v1","cn-tax-pension-v1"].some(function(k){return localStorage.getItem(k)}))document.documentElement.dataset.restore="1"}catch(e){}';
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   const tongji = process.env.NEXT_PUBLIC_BAIDU_TONGJI_ID;

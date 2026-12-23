@@ -8,6 +8,7 @@ import { scrollToEl } from "@/lib/scroll";
 import { fmtMoney } from "@/lib/format";
 import { SITE, buildShareUrl } from "@/lib/share";
 import { SALARY_SEGMENT_ID, buildSalaryShareUrl, salaryProfile, useSalary, type SalaryMode } from "@/lib/salaryStore";
+import { isFeaturedCity } from "@/lib/citySeo";
 import { useClientToday } from "@/lib/clientStore";
 import { Button, Card, CopyButton, Details, Field, Hint, MobileBar, MonthSelect, NumberInput, Segmented } from "./ui";
 import { AnimatedMoney } from "./AnimatedMoney";
@@ -352,6 +353,16 @@ export function SalaryTool() {
         <div className="lg:col-start-1 lg:row-start-2 lg:self-start">
           <Card title={`${city.name} ${year} 年参考值`} subtitle="社保 / 公积金基数每年 7 月前后调整，实际以工资条为准">
             {referenceBody}
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line pt-2.5 text-xs">
+              {isFeaturedCity(city.id) && (
+                <Link href={`/city/${city.id}`} className="font-medium text-accent-text hover:underline">
+                  查看{city.name}各档月薪速查表 →
+                </Link>
+              )}
+              <Link href="/social-base" className="text-accent-text hover:underline">
+                全国 369 城社保基数总表 →
+              </Link>
+            </div>
           </Card>
         </div>
       </div>

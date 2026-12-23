@@ -5,7 +5,7 @@ import { compressToEncodedURIComponent, decompressFromEncodedURIComponent } from
 import { getCity } from "@/lib/tax";
 import type { Profile, SpecialDeductions } from "@/lib/tax";
 import type { PensionCategory } from "@/lib/pension";
-import { createExternalBox, useClearRestore } from "./clientStore";
+import { consumeCityQuery, createExternalBox, useClearRestore } from "./clientStore";
 import { SITE } from "./share";
 import { defaultDeductions } from "./store";
 
@@ -322,6 +322,21 @@ function loadClientPension(): PensionState {
   const deductions: SpecialDeductions = { ...defaultDeductions(), ...(p?.deductions ?? {}) };
   const shared = consumeSharedPension();
   if (shared) return { input: shared, deductions, fromShare: true };
+  const queryCity = consumeCityQuery();
+  if (queryCity) {
+    const base = defaultInput(p);
+    return {
+      input: normalize({
+        ...base,
+        cityId: queryCity,
+        receiveCityId: queryCity,
+        housingRate: getCity(queryCity).housingRateDefault,
+        records: [{ id: "r0", cityId: queryCity, months: 0, amount: 0 }],
+      }),
+      deductions,
+      fromShare: false,
+    };
+  }
   try {
     const raw = localStorage.getItem(PENSION_KEY);
     if (raw) {

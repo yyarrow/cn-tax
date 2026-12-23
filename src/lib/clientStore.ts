@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
+import { getCity } from "@/lib/tax";
 import { TAX_YEAR } from "./taxYear";
 
 /**
@@ -94,4 +95,24 @@ const noopSubscribe = () => () => {};
 /** SSR 安全的当前日期：服务端返回稳定默认值，客户端水合后返回真实日期 */
 export function useClientToday(): ClientToday {
   return useSyncExternalStore(noopSubscribe, getClientToday, () => SERVER_TODAY);
+}
+
+/**
+ * 客户端读取 URL 的 ?city=<id> 预填参数（绝不在服务端读 searchParams，保持页面纯 SSG）。
+ * 读取后清掉该参数，避免刷新时反复触发。
+ */
+export function consumeCityQuery(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const url = new URL(window.location.href);
+    const raw = url.searchParams.get("city");
+    if (!raw) return null;
+    const city = getCity(raw);
+    if (city.id !== raw) return null;
+    url.searchParams.delete("city");
+    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+    return city.id;
+  } catch {
+    return null;
+  }
 }

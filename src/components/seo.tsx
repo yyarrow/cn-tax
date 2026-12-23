@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 import { DATA_YEAR, TAX_YEAR } from "@/lib/taxYear";
+import { FEATURED_CITIES } from "@/lib/citySeo";
 import { FeedbackButton } from "./FeedbackButton";
 
 /** 分三组：两个主计算器 / 专题工具 / Offer 对比；桌面端组之间有细分隔线 */
@@ -101,6 +102,7 @@ const RELATED: { href: string; label: string; desc: string }[] = [
   { href: "/bonus", label: "年终奖计算器", desc: "单独计税还是并入、陷阱区间、最优拆分" },
   { href: "/settlement", label: "汇算清缴退税计算器", desc: "今年能退多少、为什么、在个税 App 怎么办" },
   { href: "/social-insurance", label: "税后工资计算器", desc: "月薪到手拆分，或从到手反推五险一金" },
+  { href: "/social-base", label: "各城市社保基数一览", desc: "全国 369 城社保与公积金基数上下限、热门 30 城月薪速查" },
   { href: "/pension", label: "养老金计算器", desc: "延迟退休后每月能领多少，换个城市退休差多少" },
   { href: "/retirement-age", label: "延迟退休年龄计算器", desc: "输入出生年月，查几岁几月退休、能弹性提前多久，附完整对照表" },
   { href: "/pension-base", label: "各省养老金计发基数", desc: "31 省及部分城市的最新计发基数一览，看同样缴费换个地方差多少" },
@@ -123,6 +125,21 @@ function RelatedTools({ current }: { current?: string }) {
           </li>
         ))}
       </ul>
+      <div className="mt-4 border-t border-line pt-3 text-xs leading-relaxed text-muted">
+        <span className="font-medium text-ink">热门城市税后工资：</span>
+        {FEATURED_CITIES.slice(0, 16).map((c, i) => (
+          <Fragment key={c.id}>
+            {i > 0 && <span className="mx-1.5 text-line">/</span>}
+            <Link href={`/city/${c.id}`} className="hover:text-accent-text hover:underline">
+              {c.name}
+            </Link>
+          </Fragment>
+        ))}
+        <span className="mx-1.5 text-line">·</span>
+        <Link href="/social-base" className="font-medium text-accent-text hover:underline">
+          全部 369 城 →
+        </Link>
+      </div>
     </nav>
   );
 }

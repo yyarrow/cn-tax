@@ -4,7 +4,7 @@ import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { compressToEncodedURIComponent, decompressFromEncodedURIComponent } from "lz-string";
 import { getCity } from "@/lib/tax";
 import type { Profile, SpecialDeductions } from "@/lib/tax";
-import { createExternalBox, useClearRestore } from "./clientStore";
+import { consumeCityQuery, createExternalBox, useClearRestore } from "./clientStore";
 import { SITE } from "./share";
 import { defaultDeductions } from "./store";
 import { TAX_YEAR, activeTaxYear } from "./taxYear";
@@ -136,6 +136,16 @@ function loadClientBonus(): BonusState {
   const deductions: SpecialDeductions = { ...defaultDeductions(), ...(p?.deductions ?? {}) };
   const shared = consumeSharedBonus();
   if (shared) return { input: shared, year, deductions, fromShare: true };
+  const queryCity = consumeCityQuery();
+  if (queryCity) {
+    const base = defaultInput(p);
+    return {
+      input: normalize({ ...base, cityId: queryCity, housingRate: undefined }),
+      year,
+      deductions,
+      fromShare: false,
+    };
+  }
   try {
     const raw = localStorage.getItem(BONUS_KEY);
     if (raw) {

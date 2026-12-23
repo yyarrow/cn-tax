@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import type { EquityEvent, EquityPlan, Profile, Segment, SpecialDeductions } from "@/lib/tax";
 import { getCity } from "@/lib/tax";
-import { createExternalBox, useClearRestore } from "./clientStore";
+import { consumeCityQuery, createExternalBox, useClearRestore } from "./clientStore";
 import { uid } from "./format";
 import { consumeSharedProfile } from "./share";
 import { SETTLEMENT_YEAR, TAX_YEAR, activeTaxYear, settlementYearFor } from "./taxYear";
@@ -130,9 +130,20 @@ function initClientProfile(): ProfileState {
     if (shared) return { profile: normalize(shared), preview: true };
   }
   const stored = loadStored();
-  if (stored) return { profile: stored, preview: false };
+  const queryCity = consumeCityQuery();
   const isSettlementPath = typeof window !== "undefined" && window.location.pathname.startsWith("/settlement");
-  return { profile: deterministicProfile(isSettlementPath ? settlementYearFor() : activeTaxYear()), preview: false };
+  const baseYear = isSettlementPath ? settlementYearFor() : activeTaxYear();
+  if (queryCity) {
+    const city = getCity(queryCity);
+    const base = stored ?? deterministicProfile(baseYear);
+    return {
+      profile: { ...base, cityId: city.id, deductions: { ...base.deductions, rentTier: city.rentTier } },
+      // 老用户已有存档时用预览态，不覆盖原数据；新用户直接用该城市起算
+      preview: !!stored,
+    };
+  }
+  if (stored) return { profile: stored, preview: false };
+  return { profile: deterministicProfile(baseYear), preview: false };
 }
 
 const profileBox = createExternalBox<ProfileState>(SERVER_STATE, initClientProfile, persistProfile);

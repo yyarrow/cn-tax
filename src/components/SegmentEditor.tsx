@@ -344,8 +344,8 @@ export function SegmentEditor({
               )}
 
               {social.mode === "manual" && (
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                  <Field label="五险一金合计" hint="填了优先按合计算" className="col-span-2 sm:col-span-3">
+                <div className="space-y-3">
+                  <Field label="五险一金合计" hint="填了优先按合计算，清空后按下方明细算">
                     <NumberInput
                       value={social.totalMonthly}
                       placeholder="元 / 月"
@@ -355,29 +355,38 @@ export function SegmentEditor({
                       onChange={(v) => patchSocial(v > 0 ? { totalMonthly: v, mode: "manual" } : { totalMonthly: undefined })}
                     />
                   </Field>
-                  <Field label="社保基数" hint={`${city.socialMin}–${city.socialMax}`}>
-                    <NumberInput value={social.socialBase} placeholder="=月薪" onEmpty={() => patchSocial({ socialBase: undefined })} onChange={(v) => patchSocial({ socialBase: v || undefined, mode: "manual" })} />
-                  </Field>
-                  <Field label="公积金基数" hint={`上限 ${city.housingMax}`}>
-                    <NumberInput value={social.housingBase} placeholder="=月薪" onEmpty={() => patchSocial({ housingBase: undefined })} onChange={(v) => patchSocial({ housingBase: v || undefined, mode: "manual" })} />
-                  </Field>
-                  <Field label="公积金比例">
-                    <NumberInput value={Math.round((social.housingRate ?? city.housingRateDefault) * 100)} suffix="%" onChange={(v) => patchSocial({ housingRate: Math.min(20, Math.max(0, v)) / 100 })} />
-                  </Field>
-                  <Field label="补充公积金">
-                    <NumberInput value={Math.round((social.supplementaryHousingRate ?? 0) * 100)} suffix="%" onChange={(v) => patchSocial({ supplementaryHousingRate: Math.min(20, Math.max(0, v)) / 100 })} />
-                  </Field>
-                  <div className="space-y-1">
-                    <p className="text-xs font-medium text-muted">养老 / 医疗 / 失业（%）</p>
-                    <div className="flex gap-1">
-                      <NumberInput ariaLabel="养老个人比例（%）" value={+(((social.pensionRate ?? city.pensionRate) * 100).toFixed(2))} step={0.5} onChange={(v) => patchSocial({ pensionRate: v / 100 })} />
-                      <NumberInput ariaLabel="医疗个人比例（%）" value={+(((social.medicalRate ?? city.medicalRate) * 100).toFixed(2))} step={0.5} onChange={(v) => patchSocial({ medicalRate: v / 100 })} />
-                      <NumberInput ariaLabel="失业个人比例（%）" value={+(((social.unemploymentRate ?? city.unemploymentRate) * 100).toFixed(2))} step={0.1} onChange={(v) => patchSocial({ unemploymentRate: v / 100 })} />
+                  <div className={`space-y-3 ${social.totalMonthly !== undefined ? "opacity-50" : ""}`}>
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                      <Field label="社保基数" hint={`${city.socialMin}–${city.socialMax}`}>
+                        <NumberInput value={social.socialBase} placeholder="=月薪" onEmpty={() => patchSocial({ socialBase: undefined })} onChange={(v) => patchSocial({ socialBase: v || undefined, mode: "manual" })} />
+                      </Field>
+                      <Field label="公积金基数" hint={`上限 ${city.housingMax}`}>
+                        <NumberInput value={social.housingBase} placeholder="=月薪" onEmpty={() => patchSocial({ housingBase: undefined })} onChange={(v) => patchSocial({ housingBase: v || undefined, mode: "manual" })} />
+                      </Field>
+                      <Field label="公积金比例" className="col-span-2 sm:col-span-1">
+                        <NumberInput value={Math.round((social.housingRate ?? city.housingRateDefault) * 100)} suffix="%" onChange={(v) => patchSocial({ housingRate: Math.min(20, Math.max(0, v)) / 100 })} />
+                      </Field>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2.5">
+                      <Field label="养老比例">
+                        <NumberInput ariaLabel="养老个人比例（%）" value={+(((social.pensionRate ?? city.pensionRate) * 100).toFixed(2))} suffix="%" step={0.5} onChange={(v) => patchSocial({ pensionRate: v / 100 })} />
+                      </Field>
+                      <Field label="医疗比例">
+                        <NumberInput ariaLabel="医疗个人比例（%）" value={+(((social.medicalRate ?? city.medicalRate) * 100).toFixed(2))} suffix="%" step={0.5} onChange={(v) => patchSocial({ medicalRate: v / 100 })} />
+                      </Field>
+                      <Field label="失业比例">
+                        <NumberInput ariaLabel="失业个人比例（%）" value={+(((social.unemploymentRate ?? city.unemploymentRate) * 100).toFixed(2))} suffix="%" step={0.1} onChange={(v) => patchSocial({ unemploymentRate: v / 100 })} />
+                      </Field>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <Field label="补充公积金">
+                        <NumberInput value={Math.round((social.supplementaryHousingRate ?? 0) * 100)} suffix="%" onChange={(v) => patchSocial({ supplementaryHousingRate: Math.min(20, Math.max(0, v)) / 100 })} />
+                      </Field>
+                      <Field label="其他税前扣除" hint="企业年金等，元/月">
+                        <NumberInput value={social.extraMonthly} placeholder="0" prefix="¥" onChange={(v) => patchSocial({ extraMonthly: v })} />
+                      </Field>
                     </div>
                   </div>
-                  <Field label="其他税前扣除" hint="企业年金等，元/月">
-                    <NumberInput value={social.extraMonthly} placeholder="0" onChange={(v) => patchSocial({ extraMonthly: v })} />
-                  </Field>
                 </div>
               )}
             </div>

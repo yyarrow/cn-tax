@@ -3,7 +3,7 @@ import { round2 } from "./brackets";
 import { salaryFor, simulateSegment } from "./withholding";
 import type { ResolvedSocial, Segment, SocialBreakdown, SocialConfig, SpecialDeductions } from "./types";
 
-/** 员工按月向单位申报、预扣时可用的专项附加扣除（元/月） */
+/** 全部符合条件的月度专项附加扣除（元/月，年度汇算全额计入） */
 export function sadMonthly(d: SpecialDeductions): number {
   let s = 0;
   s += Math.max(0, d.children) * SAD_STANDARD.childEducation;
@@ -16,6 +16,32 @@ export function sadMonthly(d: SpecialDeductions): number {
   if (d.elderly === "shared") s += Math.min(SAD_STANDARD.elderlySharedMax, Math.max(0, d.elderlySharedAmount));
   s += Math.max(0, d.infants) * SAD_STANDARD.infant;
   return s;
+}
+
+/** 已在单位按月申报、参与每月工资预扣的专项附加扣除（元/月，排除 settlementOnly 项） */
+export function sadMonthlyWithheld(d: SpecialDeductions): number {
+  const skip = d.settlementOnly;
+  if (!skip) return sadMonthly(d);
+  let s = 0;
+  if (!skip.children) s += Math.max(0, d.children) * SAD_STANDARD.childEducation;
+  if (!skip.continuingEducation && d.continuingEducation === "degree") s += SAD_STANDARD.continuingEducationDegree;
+  if (!skip.housing) {
+    if (d.housing === "loan") s += SAD_STANDARD.housingLoan;
+    if (d.housing === "rent") {
+      s += d.rentTier === 1 ? SAD_STANDARD.rentTier1 : d.rentTier === 2 ? SAD_STANDARD.rentTier2 : SAD_STANDARD.rentTier3;
+    }
+  }
+  if (!skip.elderly) {
+    if (d.elderly === "only") s += SAD_STANDARD.elderlyOnly;
+    if (d.elderly === "shared") s += Math.min(SAD_STANDARD.elderlySharedMax, Math.max(0, d.elderlySharedAmount));
+  }
+  if (!skip.infants) s += Math.max(0, d.infants) * SAD_STANDARD.infant;
+  return s;
+}
+
+/** 平时未在单位申报、留到年度汇算补报的月度专项附加扣除（元/月） */
+export function sadMonthlySettlementOnly(d: SpecialDeductions): number {
+  return Math.max(0, sadMonthly(d) - sadMonthlyWithheld(d));
 }
 
 /** 只能在汇算清缴时扣除的年度项目 */

@@ -1,6 +1,6 @@
 import { getCity } from "./constants";
 import { round2 } from "./brackets";
-import { annualOnlyDeductions, resolveSocial, sadMonthly } from "./social";
+import { annualOnlyDeductions, resolveSocial, sadMonthly, sadMonthlyWithheld } from "./social";
 import { effectiveBonusMonth, mergeRows, salaryFor, simulateSegment, socialFor } from "./withholding";
 import { computeAnnual } from "./annual";
 import { analyzeBonus } from "./bonus";
@@ -22,11 +22,12 @@ export interface FullResult {
 export function computeAll(profile: Profile, currentMonth = 12): FullResult {
   const city = getCity(profile.cityId);
   const sadM = sadMonthly(profile.deductions);
+  const sadW = sadMonthlyWithheld(profile.deductions);
   const segments = profile.segments.filter((s) => s.monthlySalary > 0);
 
-  // 先按“单独计税”解五险一金（反推只用普通月份，与奖金方式无关）
+  // 先按“单独计税”解五险一金（反推只用普通月份，与奖金方式无关；预扣口径用已在单位申报的 sadW）
   const socials: Record<string, ResolvedSocial> = {};
-  for (const seg of segments) socials[seg.id] = resolveSocial(seg, city, sadM, true);
+  for (const seg of segments) socials[seg.id] = resolveSocial(seg, city, sadW, true);
 
   const segSalary = (seg: typeof segments[number]) => {
     let t = 0;
@@ -69,7 +70,7 @@ export function computeAll(profile: Profile, currentMonth = 12): FullResult {
     profile.bonusMode === "auto" ? (bonus ? bonus.recommended === "separate" : true) : profile.bonusMode === "separate";
 
   const entries = segments.flatMap((seg) =>
-    simulateSegment(seg, socials[seg.id].monthly, sadM, bonusSeparate, currentMonth, equityByMonth[seg.id] ?? {}),
+    simulateSegment(seg, socials[seg.id].monthly, sadW, bonusSeparate, currentMonth, equityByMonth[seg.id] ?? {}),
   );
   const rows = mergeRows(entries, currentMonth);
 
@@ -96,6 +97,6 @@ export * from "./constants";
 export { CITY_PRESETS, HOT_CITY_IDS } from "./cities";
 export { annualTax, bonusSeparateTax, marginalRate, findBracket, round2 } from "./brackets";
 export { bonusTrapZones } from "./bonus";
-export { sadMonthly, annualOnlyDeductions, computeSocialBreakdown, inferMonthlyDeduction } from "./social";
+export { sadMonthly, sadMonthlyWithheld, sadMonthlySettlementOnly, annualOnlyDeductions, computeSocialBreakdown, inferMonthlyDeduction } from "./social";
 export { computeOffer, compareOffers, offerToProfile, cleanBenefits, SOE_PRESET, BENEFIT_MAX, HOUSING_TAX_FREE_RATE, ANNUITY_DEDUCT_RATE } from "./offer";
 export type { OfferInput, OfferResult, OfferComparison } from "./offer";

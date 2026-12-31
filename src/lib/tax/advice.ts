@@ -1,5 +1,6 @@
 import { SAD_STANDARD, type CityPreset } from "./constants";
 import { annualTax, round2 } from "./brackets";
+import { sadMonthlySettlementOnly } from "./social";
 import type { Advice, AnnualResult, BonusAnalysis, EquityResult, Profile, ResolvedSocial } from "./types";
 
 function fmt(n: number) {
@@ -27,9 +28,15 @@ export function buildAdvice(
 
   // 汇算清缴：退税 / 补税
   if (annual.settlement < -1) {
-    const why = annual.gapMonths.length
-      ? `今年有 ${annual.gapMonths.length} 个月无工资，但 6 万减除和专项附加按全年算，预扣时没用满。`
-      : "换工作后新单位重新累计，或专项附加未在预扣时申报，预扣多于应纳。";
+    const settleOnly = sadMonthlySettlementOnly(d);
+    const why =
+      settleOnly > 0 && annual.gapMonths.length > 0
+        ? `今年有 ${annual.gapMonths.length} 个月无工资，且有 ${fmt(settleOnly)} 元/月专项附加未在单位预扣，汇算合并补报可退税。`
+        : settleOnly > 0
+          ? `有 ${fmt(settleOnly)} 元/月专项附加未在单位预扣，汇算清缴时补报即可退回多扣的个税。`
+          : annual.gapMonths.length
+            ? `今年有 ${annual.gapMonths.length} 个月无工资，但 6 万减除和专项附加按全年算，预扣时没用满。`
+            : "换工作后新单位重新累计，或年度扣除（如个人养老金、大病医疗、职业资格证）未在预扣时扣除，预扣多于应纳。";
     out.push({
       id: "refund",
       kind: "settlement",

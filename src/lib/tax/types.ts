@@ -44,6 +44,8 @@ export interface Segment {
   socialOverrides?: Record<number, number>;
 }
 
+export type MonthlyDeductionKey = "housing" | "elderly" | "children" | "infants" | "continuingEducation";
+
 export interface SpecialDeductions {
   children: number;
   continuingEducation: "none" | "degree" | "cert";
@@ -59,6 +61,8 @@ export interface SpecialDeductions {
   personalPension: number;
   /** 其他年度扣除（税优健康险等） */
   otherAnnual: number;
+  /** 标记为「平时未在单位按月预扣，留到汇算清缴时补报」的月度专项附加扣除；缺省视为已在单位按月扣除 */
+  settlementOnly?: Partial<Record<MonthlyDeductionKey, boolean>>;
 }
 
 export type BonusMode = "auto" | "separate" | "combined";

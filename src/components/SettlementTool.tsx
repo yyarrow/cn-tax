@@ -2,8 +2,8 @@
 
 import { ExampleBadge } from "./ExampleHint";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MONTH_NAMES, computeAll, getCity, sadMonthly } from "@/lib/tax";
-import type { Profile } from "@/lib/tax";
+import { MONTH_NAMES, SAD_STANDARD, annualOnlyDeductions, annualTax, computeAll, getCity, round2, sadMonthly, sadMonthlySettlementOnly } from "@/lib/tax";
+import type { MonthlyDeductionKey, Profile } from "@/lib/tax";
 import { currentMonthFor, useProfile } from "@/lib/store";
 import { useClientToday } from "@/lib/clientStore";
 import { settlementYearFor, yearOptions } from "@/lib/taxYear";
@@ -38,16 +38,49 @@ function overlaps(a: { startMonth: number; endMonth: number }, b: { startMonth: 
   return a.startMonth <= b.endMonth && b.startMonth <= a.endMonth;
 }
 
-/** 退补来源：全部从输入和计算结果机械推导，不做猜测 */
+/** 退补来源：全部从输入和计算结果机械推导，给出带金额的一句话归因 */
 function buildReasons(profile: Profile, result: ReturnType<typeof computeAll>): { id: string; text: string }[] {
   const out: { id: string; text: string }[] = [];
   const a = result.annual;
+  const d = profile.deductions;
   const segs = [...profile.segments.filter((s) => s.monthlySalary > 0)].sort((x, y) => x.startMonth - y.startMonth);
+
+  // 1. 未在单位预扣的专项附加扣除（汇算补报）
+  const settleOnlyMonthly = sadMonthlySettlementOnly(d);
+  if (settleOnlyMonthly > 0) {
+    const names: string[] = [];
+    if (d.settlementOnly?.housing && d.housing !== "none") names.push(d.housing === "rent" ? "租房" : "首套房贷");
+    if (d.settlementOnly?.elderly && d.elderly !== "none") names.push("赡养老人");
+    if (d.settlementOnly?.children && d.children > 0) names.push("子女教育");
+    if (d.settlementOnly?.infants && d.infants > 0) names.push("婴幼儿");
+    if (d.settlementOnly?.continuingEducation && d.continuingEducation === "degree") names.push("在职学历");
+    const annualAmt = settleOnlyMonthly * 12;
+    const saved = round2(annualTax(a.taxable + annualAmt) - annualTax(a.taxable));
+    out.push({
+      id: "settlement-only",
+      text: `未在单位预扣的专项附加（${names.join("、")}，合计 ${fmtMoney(annualAmt)}/年），汇算补报预计可退约 ${fmtMoney(saved)}。`,
+    });
+  }
+
+  // 2. 只能在汇算扣的年度项目（个人养老金 / 证书 / 大病 / 其他）
+  const annualOnly = annualOnlyDeductions(d);
+  if (annualOnly.total > 0) {
+    const saved = round2(annualTax(a.taxable + annualOnly.total) - annualTax(a.taxable));
+    const names: string[] = [];
+    if (annualOnly.pension > 0) names.push("个人养老金");
+    if (annualOnly.cert > 0) names.push("职业资格证");
+    if (annualOnly.illness > 0) names.push("大病医疗");
+    if (annualOnly.other > 0) names.push("其他年度扣除");
+    out.push({
+      id: "annual-only",
+      text: `${names.join("、")}（合计 ${fmtMoney(annualOnly.total)}）仅在汇算时扣除，预计可退约 ${fmtMoney(saved)}。`,
+    });
+  }
 
   if (a.gapMonths.length > 0) {
     out.push({
       id: "gap",
-      text: `有 ${a.gapMonths.length} 个月没有工资（${fmtMonths(a.gapMonths)}）：6 万减除和专项附加按全年算，预扣只按在职月份算。`,
+      text: `有 ${a.gapMonths.length} 个月无工资（${fmtMonths(a.gapMonths)}）：6 万减除与专项附加按全年算，预扣只按在职月份算，多扣部分汇算退回。`,
     });
   }
 
@@ -56,13 +89,13 @@ function buildReasons(profile: Profile, result: ReturnType<typeof computeAll>): 
   if (sequential) {
     out.push({
       id: "jobswitch",
-      text: `换过工作（${segs.length} 家单位）：每家从入职月重新累计，各用了一遍 3% 档，汇算合并后税率更高。`,
+      text: `换过工作（${segs.length} 家单位）：每家从入职月重新累计、各用一遍 3% 低档，合并后税率升高通常需补税。`,
     });
   }
   if (anyOverlap) {
     out.push({
       id: "multi",
-      text: "多处取薪：每家各减一次 5000/月，汇算只减一次。",
+      text: "多处取薪：每家各减一次 5,000/月，汇算只减一次，需合并补税。",
     });
   }
 
@@ -74,10 +107,10 @@ function buildReasons(profile: Profile, result: ReturnType<typeof computeAll>): 
     });
   }
 
-  if (sadMonthly(profile.deductions) === 0) {
+  if (sadMonthly(profile.deductions) === 0 && annualOnly.total === 0) {
     out.push({
       id: "sad",
-      text: "还没填任何专项附加扣除：请核对符合条件的租房、赡养老人、子女教育等项目，补填后再比较全年税额。",
+      text: "还没勾选任何专项附加扣除：如有平时没在单位报的租房、赡养老人、个人养老金等，在左侧点亮即可算出退税额。",
     });
   }
 
@@ -325,9 +358,130 @@ export function SettlementTool() {
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         {/* 输入列 */}
-        <div className="min-w-0 space-y-5" ref={inputsRef}>
-          <Card tone="input" title="今年的工作经历" subtitle="哪几个月有工资、换过几家，决定退还是补。" action={<Button onClick={addSegment}>＋ 加一段</Button>}>
-            <Timeline segments={profile.segments} currentMonth={currentMonth} />
+        <div className="min-w-0 space-y-4" ref={inputsRef}>
+          {/* 问题引导快查卡：2 步勾选直接出退补原因与金额 */}
+          <Card tone="input" className="space-y-3 p-4!">
+            <div>
+              <div className="text-xs font-medium text-ink">1. 今年平时没在单位报的扣除（点亮即按汇算补报算退税）</div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {(() => {
+                  const d = profile.deductions;
+                  const toggleUnclaimed = (
+                    key: MonthlyDeductionKey,
+                    isActive: boolean,
+                    enablePatch: Partial<Profile["deductions"]>,
+                    disablePatch: Partial<Profile["deductions"]>,
+                  ) => {
+                    const nextSettle = { ...(d.settlementOnly ?? {}) };
+                    if (isActive && nextSettle[key]) {
+                      delete nextSettle[key];
+                      patchDeductions({ ...disablePatch, settlementOnly: Object.keys(nextSettle).length ? nextSettle : undefined });
+                    } else {
+                      nextSettle[key] = true;
+                      patchDeductions({ ...enablePatch, settlementOnly: nextSettle });
+                    }
+                  };
+                  const quickUnclaimed: { id: string; label: string; active: boolean; onClick: () => void }[] = [
+                    {
+                      id: "rent",
+                      label: "租房",
+                      active: d.housing === "rent" && !!d.settlementOnly?.housing,
+                      onClick: () => toggleUnclaimed("housing", d.housing === "rent", { housing: "rent", rentTier: city.rentTier }, { housing: "none" }),
+                    },
+                    {
+                      id: "loan",
+                      label: "首套房贷",
+                      active: d.housing === "loan" && !!d.settlementOnly?.housing,
+                      onClick: () => toggleUnclaimed("housing", d.housing === "loan", { housing: "loan" }, { housing: "none" }),
+                    },
+                    {
+                      id: "elderly",
+                      label: "赡养老人",
+                      active: d.elderly !== "none" && !!d.settlementOnly?.elderly,
+                      onClick: () => toggleUnclaimed("elderly", d.elderly !== "none", { elderly: "only" }, { elderly: "none" }),
+                    },
+                    {
+                      id: "children",
+                      label: "子女教育",
+                      active: d.children > 0 && !!d.settlementOnly?.children,
+                      onClick: () => toggleUnclaimed("children", d.children > 0, { children: Math.max(1, d.children) }, { children: 0 }),
+                    },
+                    {
+                      id: "pension",
+                      label: "个人养老金",
+                      active: d.personalPension > 0,
+                      onClick: () => patchDeductions({ personalPension: d.personalPension > 0 ? 0 : SAD_STANDARD.personalPensionCap }),
+                    },
+                    {
+                      id: "cert",
+                      label: "职业资格证",
+                      active: d.continuingEducation === "cert",
+                      onClick: () => patchDeductions({ continuingEducation: d.continuingEducation === "cert" ? "none" : "cert" }),
+                    },
+                  ];
+                  return quickUnclaimed.map((q) => (
+                    <button
+                      key={q.id}
+                      type="button"
+                      aria-pressed={q.active}
+                      onClick={q.onClick}
+                      className={`rounded-full border px-2.5 py-1 text-xs transition-colors duration-(--dur-fast) ${
+                        q.active
+                          ? "border-good bg-good/10 font-medium text-good-text"
+                          : "border-line bg-white text-ink hover:border-muted/50"
+                      }`}
+                    >
+                      {q.active ? `✓ ${q.label}` : `+ ${q.label}`}
+                    </button>
+                  ));
+                })()}
+              </div>
+            </div>
+
+            <div className="border-t border-line pt-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-medium text-ink">2. 今年换过工作或中间有空档？</span>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const first = profile.segments[0];
+                      if (first && profile.segments.length === 1 && first.startMonth === 1 && first.endMonth === 12) {
+                        patchSegment(first.id, { endMonth: 10 });
+                      }
+                    }}
+                    className={`rounded-full border px-2.5 py-0.5 text-xs ${
+                      a.gapMonths.length > 0 ? "border-accent bg-accent/10 font-medium text-accent-text" : "border-line bg-white text-muted hover:text-ink"
+                    }`}
+                  >
+                    {a.gapMonths.length > 0 ? `有 ${a.gapMonths.length} 个月空档` : "设 2 个月空档试试"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (profile.segments.length < 2) {
+                        const first = profile.segments[0];
+                        if (first && first.endMonth === 12) patchSegment(first.id, { endMonth: 6 });
+                        addSegment();
+                      }
+                    }}
+                    className={`rounded-full border px-2.5 py-0.5 text-xs ${
+                      profile.segments.length >= 2 ? "border-accent bg-accent/10 font-medium text-accent-text" : "border-line bg-white text-muted hover:text-ink"
+                    }`}
+                  >
+                    {profile.segments.length >= 2 ? `已填 ${profile.segments.length} 段工作` : "+ 换过工作"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </Card>
+
+          <Card tone="input" title="今年的工作经历" subtitle="点击月份条可直接改起止月，没覆盖的月份即空档。" action={<Button onClick={addSegment}>＋ 加一段</Button>}>
+            <Timeline
+              segments={profile.segments}
+              currentMonth={currentMonth}
+              onChangeRange={(segId, startMonth, endMonth) => patchSegment(segId, { startMonth, endMonth })}
+            />
             <div className="mt-4 space-y-3">
               {profile.segments.map((s, i) => (
                 <SegmentEditor
@@ -351,6 +505,7 @@ export function SettlementTool() {
               onChange={patchDeductions}
               taxable={hasIncome ? result.annual.taxable : undefined}
               rentTierDefault={city.rentTier}
+              allowSettlementOnly
             />
           </Card>
         </div>

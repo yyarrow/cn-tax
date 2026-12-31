@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { SAD_STANDARD, annualTax, annualOnlyDeductions, round2, sadMonthly, type SpecialDeductions } from "@/lib/tax";
+import { SAD_STANDARD, annualTax, annualOnlyDeductions, round2, sadMonthly, sadMonthlySettlementOnly, type MonthlyDeductionKey, type SpecialDeductions } from "@/lib/tax";
 import { fmtMoney } from "@/lib/format";
 import { Field, NumberInput, Segmented, Select } from "./ui";
 
@@ -63,6 +63,7 @@ export function DeductionsEditor({
   onChange,
   taxable,
   rentTierDefault,
+  allowSettlementOnly = false,
 }: {
   d: SpecialDeductions;
   onChange: (p: Partial<SpecialDeductions>) => void;
@@ -70,12 +71,15 @@ export function DeductionsEditor({
   taxable?: number;
   /** 城市默认房租档位（点亮「租房」时自动采用） */
   rentTierDefault?: 1 | 2 | 3;
+  /** 是否允许把月度扣除标为「未在单位预扣（汇算补报）」 */
+  allowSettlementOnly?: boolean;
 }) {
   const [showOther, setShowOther] = useState(false);
   const hasOther = d.seriousIllnessPaid > 0 || d.otherAnnual > 0;
   const otherOpen = showOther || hasOther;
 
   const monthly = sadMonthly(d);
+  const settleOnlyMonthly = sadMonthlySettlementOnly(d);
   const annual = annualOnlyDeductions(d);
   const totalAnnual = monthly * 12 + annual.total;
 
@@ -86,6 +90,22 @@ export function DeductionsEditor({
   const infantsActive = d.infants > 0;
   const eduActive = d.continuingEducation !== "none";
   const pensionActive = d.personalPension > 0;
+
+  const toggleSettlementOnly = (key: MonthlyDeductionKey) => {
+    const next = { ...(d.settlementOnly ?? {}) };
+    if (next[key]) delete next[key];
+    else next[key] = true;
+    onChange({ settlementOnly: Object.keys(next).length > 0 ? next : undefined });
+  };
+
+  const activeMonthlyKeys: { key: MonthlyDeductionKey; label: string }[] = [
+    ...(rentActive ? [{ key: "housing" as const, label: "租房" }] : []),
+    ...(loanActive ? [{ key: "housing" as const, label: "首套房贷" }] : []),
+    ...(elderlyActive ? [{ key: "elderly" as const, label: "赡养老人" }] : []),
+    ...(childrenActive ? [{ key: "children" as const, label: "子女教育" }] : []),
+    ...(infantsActive ? [{ key: "infants" as const, label: "婴幼儿" }] : []),
+    ...(d.continuingEducation === "degree" ? [{ key: "continuingEducation" as const, label: "在职学历" }] : []),
+  ];
 
   const rentTier = rentActive ? d.rentTier : (rentTierDefault ?? d.rentTier);
   const rentSaving = taxDelta(taxable, rentMonthly(rentTier) * 12, rentActive);
@@ -256,12 +276,39 @@ export function DeductionsEditor({
         </div>
       )}
 
+      {/* 汇算补报标记：仅在开启 allowSettlementOnly 且有已选月度扣除时显示 */}
+      {allowSettlementOnly && activeMonthlyKeys.length > 0 && (
+        <div className="rounded-xl border border-line bg-paper/50 p-3">
+          <p className="text-xs font-medium text-ink">哪些项目平时没在单位报（留到汇算补报退税）？</p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {activeMonthlyKeys.map(({ key, label }) => {
+              const on = !!d.settlementOnly?.[key];
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => toggleSettlementOnly(key)}
+                  className={`rounded-full border px-2.5 py-1 text-xs transition-colors duration-(--dur-fast) ${
+                    on
+                      ? "border-good bg-good/10 font-medium text-good-text"
+                      : "border-line bg-white text-muted hover:border-muted/50 hover:text-ink"
+                  }`}
+                >
+                  {label} · {on ? "汇算补报" : "单位已扣"}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* 精简一行合计 */}
       <p className="text-xs tabular-nums text-muted">
         {totalAnnual > 0 ? (
           <>
             已选扣除：每月 <b className="text-ink">{fmtMoney(monthly)}</b>，全年 <b className="text-ink">{fmtMoney(totalAnnual)}</b>
-            {annual.total > 0 ? `（含汇算扣除 ${fmtMoney(annual.total)}）` : ""}
+            {settleOnlyMonthly > 0 ? `（其中 ${fmtMoney(settleOnlyMonthly)}/月汇算补报）` : annual.total > 0 ? `（含汇算扣除 ${fmtMoney(annual.total)}）` : ""}
           </>
         ) : (
           "点亮符合条件的项目，右侧到手和省税额即时更新。"

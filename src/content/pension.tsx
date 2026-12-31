@@ -42,7 +42,7 @@ export function PensionArticle() {
         养老金到底能领多少？公式其实不复杂，难的是四个变量：<strong>几岁退休</strong>、<strong>缴了多少年</strong>、<strong>缴费基数相对当地社平是多少</strong>、<strong>在哪个地方领</strong>。同样一份缴费记录，换一个领取地，每月可以差上千元；公司是按实际工资还是按最低基数缴，又会再拉开一截。上面的计算器会按你的出生年月、缴费情况和打算领取的城市，估算退休时每月的数额，并把全国各地区并排列出来。
       </p>
 
-      <h2>养老金由哪三部分组成</h2>
+      <h2 id="pension-parts" className="scroll-mt-6">养老金由哪三部分组成</h2>
       <p>企业职工基本养老保险的待遇由三块相加：</p>
       <ul>
         <li>
@@ -83,7 +83,7 @@ export function PensionArticle() {
         想直接查自己的退休年月，或看各出生年份的完整对照表，用<Link href="/retirement-age">延迟退休年龄计算器</Link>。
       </p>
 
-      <h2>为什么换个城市退休，养老金差这么多</h2>
+      <h2 id="pension-diff" className="scroll-mt-6">为什么换个城市退休，养老金差这么多</h2>
       <p>三个原因，叠在一起：</p>
       <ul>
         <li>基础养老金 =（<strong>领取地</strong>计发基数 + 本人指数化月平均缴费工资）÷ 2 × 缴费年限 × 1%。前一半完全取决于领取地的平均工资水平，各地平均工资差得多，这一半就差得多。个人账户部分只看账户余额，在哪领都一样。</li>
@@ -97,7 +97,7 @@ export function PensionArticle() {
         各省、各城市最新的计发基数见<Link href="/pension-base">各省养老金计发基数一览</Link>。
       </p>
 
-      <h2>待遇领取地怎么定</h2>
+      <h2 id="receive-rules" className="scroll-mt-6">待遇领取地怎么定</h2>
       <p>
         不是想在哪领就在哪领。按《城镇企业职工基本养老保险关系转移接续暂行办法》（国办发〔2009〕66 号），退休时：
       </p>
@@ -109,7 +109,7 @@ export function PensionArticle() {
       </ol>
       <p>具体以当地社保经办机构为准。换城市工作的人，退休前几年可以对照这几条，提前想清楚会落在哪里。</p>
 
-      <h2>去哪查个人账户余额和缴费年限</h2>
+      <h2 id="pension-lookup" className="scroll-mt-6">去哪查个人账户余额和缴费年限</h2>
       <p>
         计算器的「过去怎么缴」要按<strong>参保过的每个省 / 市分别</strong>填一条：缴了多少个月、个人账户里有多少钱。这些数在<strong>个人权益记录</strong>里都有，每个省的社保系统各查各的：
       </p>

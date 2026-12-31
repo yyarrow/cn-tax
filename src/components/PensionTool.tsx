@@ -115,6 +115,17 @@ export function PensionTool() {
   const today = { year: clientToday.year, month: clientToday.month };
   const [scenarioMode, setScenarioMode] = useState<ScenarioMode>("flex");
   const [showAllRegions, setShowAllRegions] = useState(false);
+  const [exactMode, setExactMode] = useState(false);
+  // 若用户已填个人账户金额 / 多参保地 / 非税前模式 / 视同缴费 / 停缴年龄 / 自定义假设，自动展示精确模式
+  const hasExactData =
+    input.mode !== "gross" ||
+    input.records.length > 1 ||
+    input.records.some((r) => r.amount > 0 || r.lastYear !== undefined) ||
+    input.deemedYears > 0 ||
+    input.stopAge !== undefined ||
+    input.preset === "custom" ||
+    input.salaryGrowth !== undefined;
+  const showExact = exactMode || hasExactData;
   // city = 工作城市（现在缴社保的地方），receiveCity = 退休城市
   const city = getCity(input.cityId);
   const receiveCity = getCity(input.receiveCityId);
@@ -266,14 +277,9 @@ export function PensionTool() {
 
   const retireText = `${ret.year} 年 ${ret.month} 月`;
 
-  /** 页头小字链接：滚到「领取地能自己选吗」并展开 */
+  /** 页头小字链接：滚到文章里的「待遇领取地怎么定」 */
   const openReceiveRules = () => {
-    const box = document.getElementById("receive-rules");
-    const el = box?.querySelector("details");
-    if (el) el.open = true;
-    scrollToEl(box, "center");
-    // 键盘用户：焦点跟过去，免得留在页头小链接上
-    el?.querySelector("summary")?.focus({ preventScroll: true });
+    scrollToEl(document.getElementById("receive-rules"), "start");
   };
 
   /** 「哪年退休，每月领多少」的图 + 结论：页面和分享弹层用同一份 */
@@ -566,254 +572,324 @@ export function PensionTool() {
       <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start">
         {/* 输入 */}
         <div className="min-w-0 space-y-3 lg:self-start" ref={inputsRef}>
-          <Card tone="input" title="你" subtitle="决定几岁、哪年退休">
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="出生年">
-                <Select value={input.birthYear} onChange={(e) => patch({ birthYear: Number(e.target.value) })}>
-                  {BIRTH_YEARS.map((y) => (
-                    <option key={y} value={y}>
-                      {y} 年
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="出生月">
-                <MonthSelect value={input.birthMonth} onChange={(birthMonth) => patch({ birthMonth })} />
-              </Field>
-            </div>
-            <div className="mt-3">
+          <div className="flex items-center justify-between gap-2">
+            <Segmented
+              label="测算精度"
+              value={showExact ? "exact" : "quick"}
+              options={[
+                { value: "quick", label: "快速估" },
+                { value: "exact", label: "社保 App 精确算" },
+              ]}
+              onChange={(v) => setExactMode(v === "exact")}
+            />
+            {showExact && !hasExactData && (
+              <span className="text-xs text-muted">填社保 App 记录更准</span>
+            )}
+          </div>
+
+          {!showExact ? (
+            <Card tone="input" className="space-y-4 p-4!">
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="出生年">
+                  <Select value={input.birthYear} onChange={(e) => patch({ birthYear: Number(e.target.value) })}>
+                    {BIRTH_YEARS.map((y) => (
+                      <option key={y} value={y}>
+                        {y} 年
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="出生月">
+                  <MonthSelect value={input.birthMonth} onChange={(birthMonth) => patch({ birthMonth })} />
+                </Field>
+              </div>
               <Segmented label="退休类别" value={input.category} options={CATEGORIES} onChange={(category) => patch({ category })} />
-            </div>
-            <div className="mt-2">
-              <Hint>女职工按岗位：管理和技术岗一般原 55 岁，生产操作岗一般原 50 岁。</Hint>
-            </div>
-            <p className="mt-3 text-sm leading-relaxed text-ink">
-              法定退休：<b className="font-semibold tabular-nums">{retireText}</b>，
-              <span className="tabular-nums">{fmtAge(ret.ageYears, ret.ageMonths)}</span>
-              <span className="text-muted">（{ret.delayMonths > 0 ? `延迟 ${ret.delayMonths} 个月` : "不延迟"}）</span>
-            </p>
-          </Card>
-
-          <Card tone="input" title="现在怎么缴" subtitle="用来推算你现在的缴费基数">
-            <Segmented label="缴费基数的来源" value={input.mode} options={MODES} onChange={(mode) => patch({ mode })} />
-            <p className="mt-2 text-xs text-muted">
-              按{city.name}的基数上下限 {fmtMoney(city.socialMin)}–{fmtMoney(city.socialMax)}（在上方「工作城市」里改）
-            </p>
-
-            <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
-              {input.mode !== "pension" && (
+              <div className="grid grid-cols-2 gap-3">
                 <Field label="税前月薪">
                   <NumberInput value={input.gross} onChange={(gross) => patch({ gross })} prefix="¥" step={1000} />
                 </Field>
-              )}
-              {input.mode === "net" && (
-                <>
-                  <Field label="某月到手" hint="工资卡实收，选普通月份">
-                    <NumberInput value={input.net} placeholder="必填" prefix="¥" step={500} onChange={(net) => patch({ net })} />
-                  </Field>
-                  <Field label="到手是几月">
-                    <MonthSelect value={input.netMonth} onChange={(netMonth) => patch({ netMonth })} />
-                  </Field>
-                  <Field label="公积金个人比例" hint={`${city.name} 常见 ${pctText(city.housingRateDefault)}，没交填 0`}>
-                    <NumberInput value={toPct(input.housingRate)} onChange={(v) => patch({ housingRate: v / 100 })} max={20} suffix="%" step={1} />
-                  </Field>
-                </>
-              )}
-              {input.mode === "pension" && (
-                <Field label="养老保险个人扣款" hint="工资条上「养老保险」那一项，÷ 8% 得基数">
+                <Field label="过去已缴年数" hint="可选，从开始工作算">
                   <NumberInput
-                    value={input.pensionDeduction}
-                    placeholder="必填"
-                    prefix="¥"
-                    step={100}
-                    onChange={(v) => patch({ pensionDeduction: v })}
+                    value={Math.round((input.records[0]?.months ?? 0) / 12)}
+                    onChange={(years) => {
+                      const first = input.records[0];
+                      if (first) patchRecord(first.id, { months: Math.max(0, Math.min(50, Math.round(years))) * 12 });
+                    }}
+                    suffix="年"
+                    max={50}
+                    step={1}
                   />
                 </Field>
-              )}
-            </div>
-
-            <div className="mt-3 divide-y divide-line rounded-xl border border-line px-3">
-              <Row
-                label="当前缴费基数"
-                value={
-                  <>
-                    {fmtMoney(clampedBase)}
-                    {boundNote && <span className="ml-1.5 text-xs font-normal text-muted">{boundNote}</span>}
-                  </>
-                }
-              />
-              <Row label="当前缴费指数" sub={`基数 ÷ 当地社平（约 ${fmtMoney(socialAvg)}）`} value={result.currentIndex.toFixed(2)} />
-            </div>
-            <p className="mt-2 text-xs leading-relaxed text-muted">指数 1 = 按当地社平工资缴；公司按最低基数缴时指数约 0.6。</p>
-            {!baseInfo.filled && (
-              <p className="mt-2 text-xs leading-relaxed text-muted">
-                {input.mode === "net" ? "还没填税前 / 到手，" : input.mode === "pension" ? "还没填养老扣款，" : "还没填税前月薪，"}先按税前工资估算。
-              </p>
-            )}
-            {baseInfo.failNote && <div className="mt-2"><DangerNote>反推没成功：{baseInfo.failNote}。先按税前工资估算。</DangerNote></div>}
-            {lowBase && (
-              <div className="mt-2">
-                <DangerNote>看起来公司是按较低基数给你缴的社保（反推基数 {fmtMoney(clampedBase)}，税前 {fmtMoney(input.gross)}），这会直接拉低养老金。</DangerNote>
               </div>
-            )}
-          </Card>
-
-          <Card tone="input" title="过去怎么缴" subtitle="每个交过社保的省 / 市各填一条，数字在社保 App 或支付宝、微信「社保查询」里能查到">
-            <div className="space-y-3">
-              {input.records.map((r, i) => {
-                const res = result.records[i];
-                const rc = getCity(r.cityId);
-                const filled = r.months > 0 && r.amount > 0;
-                return (
-                  <div key={r.id} className="rounded-xl bg-paper/70 p-3">
-                    <div className="mb-2 flex items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-muted">参保地 {i + 1}</span>
-                      {input.records.length > 1 && (
-                        <Button variant="danger" className="h-7 px-2 text-xs" onClick={() => removeRecord(r.id)}>
-                          删除
-                        </Button>
-                      )}
-                    </div>
-                    <div className="grid grid-cols-2 gap-3">
-                      <Field label="参保地" className="col-span-2">
-                        <CityPicker value={r.cityId} onChange={(id) => patchRecord(r.id, { cityId: id })} ariaLabel={`参保地 ${i + 1}`} />
-                      </Field>
-                      <Field label="缴费月数">
-                        <NumberInput value={r.months} onChange={(months) => patchRecord(r.id, { months })} suffix="月" max={720} step={12} ariaLabel={`参保地 ${i + 1} 缴费月数`} />
-                      </Field>
-                      <Field label="个人账户金额">
-                        <NumberInput value={r.amount} onChange={(amount) => patchRecord(r.id, { amount })} prefix="¥" step={10000} ariaLabel={`参保地 ${i + 1} 个人账户金额`} />
-                      </Field>
-                      <Field label="最后缴费年月（可选，空 = 一直缴到现在）" className="col-span-2">
-                        <div className="grid grid-cols-2 gap-2">
-                          <NumberInput
-                            value={r.lastYear}
-                            placeholder="如 2024"
-                            suffix="年"
-                            min={1980}
-                            max={2100}
-                            step={1}
-                            onChange={(v) => patchRecord(r.id, { lastYear: v > 0 ? v : undefined })}
-                            ariaLabel={`参保地 ${i + 1} 最后缴费年`}
-                          />
-                          <Select
-                            value={r.lastMonth ?? ""}
-                            onChange={(e) => patchRecord(r.id, { lastMonth: e.target.value ? Number(e.target.value) : undefined })}
-                            aria-label={`参保地 ${i + 1} 最后缴费月`}
-                          >
-                            <option value="">月</option>
-                            {MONTH_NAMES.map((n, mi) => (
-                              <option key={mi} value={mi + 1}>
-                                {n}
-                              </option>
-                            ))}
-                          </Select>
-                        </div>
-                      </Field>
-                    </div>
-                    <p className="mt-2 text-xs leading-relaxed tabular-nums text-muted">
-                      {filled && res?.base !== undefined
-                        ? `平均缴费基数约 ${fmtMoney(res.base)}，缴费指数约 ${res.index.toFixed(2)}（相对${rc.name}社平）`
-                        : r.months > 0
-                          ? `没填账户金额，缴费指数按现在的 ${result.currentIndex.toFixed(2)} 估算，账户余额按 0 算`
-                          : "填上缴费月数和账户金额，这里会算出你当时的缴费基数和指数"}
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
-            {input.records.length < MAX_RECORDS && (
-              <div className="mt-3">
-                <Button onClick={addRecord}>＋ 加一个参保地</Button>
-              </div>
-            )}
-            <div className="mt-3">
-              <Hint>
-                缴费月数 ←「按月缴费月数」或「至本年末实际缴费月数」；个人账户金额 ←「至本年末账户累计储存额」，查不到就填「个人缴费（划入个人账户）总额」（不含利息，结果会略保守）；最后缴费年月 ←「最后参保年月」。已经办过转移合并到现在参保地的，只填现在那一条，不要重复填。
-              </Hint>
-            </div>
-            <div className="mt-3 space-y-3">
-              <Details summary="个人账户和统筹是什么？">
-                <div className="space-y-2 text-sm leading-relaxed text-ink">
-                  <p>
-                    <b className="font-semibold">个人账户</b>：每月工资条上扣的养老保险 8% 全部记入个人账户，是你自己的钱，按记账利率计息，去世后余额可以继承；退休后按计发月数（60 岁 139 个月、63 岁 117 个月）分月发，发完了也照发，由统筹基金兜底。账户越多，这部分越多。
-                  </p>
-                  <p>
-                    <b className="font-semibold">统筹（基础养老金）</b>：单位交的 16% 进统筹基金，不记在你名下。退休时按（领取地计发基数 + 本人指数化工资）÷ 2 × 缴费年限 × 1% 发放：缴得越久、缴费基数相对社平越高、领取地平均工资越高，就越多——不是人人一样。
-                  </p>
+              <div className="space-y-1.5 border-t border-line pt-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-muted">估算假设</span>
+                  <Segmented
+                    label="估算假设"
+                    value={input.preset}
+                    onChange={(preset: AssumptionPreset) => {
+                      if (preset === "custom") return patch({ preset });
+                      const p = ASSUMPTION_PRESETS[preset];
+                      patch({ preset, wageGrowth: p.wageGrowth, accountRate: p.accountRate, inflation: p.inflation });
+                    }}
+                    options={[
+                      { value: "conservative", label: "保守" },
+                      { value: "neutral", label: "中性" },
+                      { value: "optimistic", label: "乐观" },
+                    ]}
+                  />
                 </div>
-              </Details>
-              <Details summary="视同缴费年限（1990 年代国企等有的才填）">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs tabular-nums text-muted">
+                  <span>
+                    法定退休 <b className="font-medium text-ink">{retireText}</b>（{fmtAge(ret.ageYears, ret.ageMonths)}）
+                  </span>
+                  <span>
+                    基数 <b className="font-medium text-ink">{fmtMoney(clampedBase)}</b> · 指数 {result.currentIndex.toFixed(2)}
+                  </span>
+                </div>
+              </div>
+              <div className="flex items-center justify-between border-t border-line pt-2.5 text-xs">
+                <span className="text-muted">查到个人账户余额或多个参保地？</span>
+                <button type="button" onClick={() => setExactMode(true)} className="font-medium text-accent-text hover:underline">
+                  精确填写 ›
+                </button>
+              </div>
+            </Card>
+          ) : (
+            <>
+              <Card tone="input" title="你">
                 <div className="grid grid-cols-2 gap-3">
-                  <Field label="视同缴费年限" hint="个人账户建立前的工龄，没有就填 0">
-                    <NumberInput value={input.deemedYears} onChange={(deemedYears) => patch({ deemedYears })} suffix="年" max={40} step={1} />
+                  <Field label="出生年">
+                    <Select value={input.birthYear} onChange={(e) => patch({ birthYear: Number(e.target.value) })}>
+                      {BIRTH_YEARS.map((y) => (
+                        <option key={y} value={y}>
+                          {y} 年
+                        </option>
+                      ))}
+                    </Select>
                   </Field>
-                  <Field label="过渡系数" hint="各地不同，默认 1.2%">
-                    <NumberInput value={toPct(input.transitionCoef)} onChange={(v) => patch({ transitionCoef: v / 100 })} max={5} suffix="%" step={0.1} />
+                  <Field label="出生月">
+                    <MonthSelect value={input.birthMonth} onChange={(birthMonth) => patch({ birthMonth })} />
                   </Field>
                 </div>
-              </Details>
-            </div>
-          </Card>
+                <div className="mt-3">
+                  <Segmented label="退休类别" value={input.category} options={CATEGORIES} onChange={(category) => patch({ category })} />
+                </div>
+                <p className="mt-3 text-sm leading-relaxed text-ink">
+                  法定退休：<b className="font-semibold tabular-nums">{retireText}</b>，
+                  <span className="tabular-nums">{fmtAge(ret.ageYears, ret.ageMonths)}</span>
+                  <span className="text-muted">（{ret.delayMonths > 0 ? `延迟 ${ret.delayMonths} 个月` : "不延迟"}）</span>
+                </p>
+              </Card>
 
-          <Card tone="input">
-            <div className="mb-3 space-y-1.5">
-              <p className="text-xs font-medium text-muted">按哪种假设估算</p>
-              <Segmented
-                label="估算假设"
-                value={input.preset}
-                onChange={(preset: AssumptionPreset) => {
-                  if (preset === "custom") return patch({ preset });
-                  const p = ASSUMPTION_PRESETS[preset];
-                  patch({ preset, wageGrowth: p.wageGrowth, accountRate: p.accountRate, inflation: p.inflation });
-                }}
-                options={[
-                  { value: "conservative", label: "保守" },
-                  { value: "neutral", label: "中性" },
-                  { value: "optimistic", label: "乐观" },
-                  ...(input.preset === "custom" ? [{ value: "custom" as const, label: "自定义" }] : []),
-                ]}
-              />
-              <p className="text-xs leading-relaxed text-muted">
-                {input.preset === "custom"
-                  ? "你手动改过假设，按下面填的数字算。"
-                  : `平均工资每年涨 ${pctText(ASSUMPTION_PRESETS[input.preset].wageGrowth)}、记账利率 ${pctText(ASSUMPTION_PRESETS[input.preset].accountRate)}、物价每年涨 ${pctText(ASSUMPTION_PRESETS[input.preset].inflation)}。`}
-              </p>
-            </div>
-            <Details summary="细调假设（缴到几岁、工资增长、记账利率、通胀）">
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="缴到多少岁" hint="留空 = 缴到法定退休">
-                  <NumberInput value={input.stopAge} placeholder="缴到退休" suffix="岁" max={70} step={1} onChange={(v) => patch({ stopAge: v > 0 ? v : undefined })} />
-                </Field>
-                <Field label="当地平均工资年增长" hint="也是计发基数的增长。各省最近一年多涨 1%–2%（中位约 1.8%），北京 2022–2025 年均约 2.8%">
-                  <NumberInput
-                    value={input.wageGrowth === undefined ? undefined : toPct(input.wageGrowth)}
-                    placeholder={`默认 ${toPct(receiveRegion?.growth ?? DEFAULT_WAGE_GROWTH)}`}
-                    suffix="%"
-                    max={20}
-                    step={0.5}
-                    onChange={(v) => patch({ preset: "custom", wageGrowth: v > 0 ? v / 100 : undefined })}
+              <Card tone="input" title="现在怎么缴">
+                <Segmented label="缴费基数的来源" value={input.mode} options={MODES} onChange={(mode) => patch({ mode })} />
+                <p className="mt-2 text-xs text-muted">
+                  {city.name}上下限 {fmtMoney(city.socialMin)}–{fmtMoney(city.socialMax)}
+                </p>
+
+                <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
+                  {input.mode !== "pension" && (
+                    <Field label="税前月薪">
+                      <NumberInput value={input.gross} onChange={(gross) => patch({ gross })} prefix="¥" step={1000} />
+                    </Field>
+                  )}
+                  {input.mode === "net" && (
+                    <>
+                      <Field label="某月到手" hint="普通月份实收">
+                        <NumberInput value={input.net} placeholder="必填" prefix="¥" step={500} onChange={(net) => patch({ net })} />
+                      </Field>
+                      <Field label="到手是几月">
+                        <MonthSelect value={input.netMonth} onChange={(netMonth) => patch({ netMonth })} />
+                      </Field>
+                      <Field label="公积金比例" hint={`${city.name}常见 ${pctText(city.housingRateDefault)}`}>
+                        <NumberInput value={toPct(input.housingRate)} onChange={(v) => patch({ housingRate: v / 100 })} max={20} suffix="%" step={1} />
+                      </Field>
+                    </>
+                  )}
+                  {input.mode === "pension" && (
+                    <Field label="养老个人扣款" hint="工资条养老项 ÷ 8%">
+                      <NumberInput
+                        value={input.pensionDeduction}
+                        placeholder="必填"
+                        prefix="¥"
+                        step={100}
+                        onChange={(v) => patch({ pensionDeduction: v })}
+                      />
+                    </Field>
+                  )}
+                </div>
+
+                <div className="mt-3 divide-y divide-line rounded-xl border border-line px-3">
+                  <Row
+                    label="当前缴费基数"
+                    value={
+                      <>
+                        {fmtMoney(clampedBase)}
+                        {boundNote && <span className="ml-1.5 text-xs font-normal text-muted">{boundNote}</span>}
+                      </>
+                    }
                   />
-                </Field>
-                <Field label="本人工资年增长" hint="留空 = 同社平，即缴费指数不变">
-                  <NumberInput
-                    value={input.salaryGrowth === undefined ? undefined : toPct(input.salaryGrowth)}
-                    placeholder={`默认 ${toPct(wageGrowth)}`}
-                    suffix="%"
-                    max={20}
-                    step={0.5}
-                    onChange={(v) => patch({ salaryGrowth: v > 0 ? v / 100 : undefined })}
+                  <Row label="当前缴费指数" sub={`社平约 ${fmtMoney(socialAvg)}`} value={result.currentIndex.toFixed(2)} />
+                </div>
+                {!baseInfo.filled && (
+                  <p className="mt-2 text-xs leading-relaxed text-muted">
+                    {input.mode === "net" ? "还没填税前 / 到手，" : input.mode === "pension" ? "还没填养老扣款，" : "还没填税前月薪，"}先按税前估算。
+                  </p>
+                )}
+                {baseInfo.failNote && <div className="mt-2"><DangerNote>反推没成功：{baseInfo.failNote}。先按税前估算。</DangerNote></div>}
+                {lowBase && (
+                  <div className="mt-2">
+                    <DangerNote>公司疑似按较低基数缴社保（反推基数 {fmtMoney(clampedBase)}，税前 {fmtMoney(input.gross)}），会直接拉低养老金。</DangerNote>
+                  </div>
+                )}
+              </Card>
+
+              <Card
+                tone="input"
+                title="过去怎么缴"
+                action={
+                  <a href="#pension-lookup" className="text-xs text-accent-text hover:underline">
+                    去哪查记录？
+                  </a>
+                }
+              >
+                <div className="space-y-3">
+                  {input.records.map((r, i) => {
+                    const res = result.records[i];
+                    const rc = getCity(r.cityId);
+                    const filled = r.months > 0 && r.amount > 0;
+                    return (
+                      <div key={r.id} className="rounded-xl bg-paper/70 p-3">
+                        <div className="mb-2 flex items-center justify-between gap-2">
+                          <span className="text-xs font-medium text-muted">参保地 {i + 1}</span>
+                          {input.records.length > 1 && (
+                            <Button variant="danger" className="h-7 px-2 text-xs" onClick={() => removeRecord(r.id)}>
+                              删除
+                            </Button>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                          <Field label="参保地" className="col-span-2">
+                            <CityPicker value={r.cityId} onChange={(id) => patchRecord(r.id, { cityId: id })} ariaLabel={`参保地 ${i + 1}`} />
+                          </Field>
+                          <Field label="缴费月数">
+                            <NumberInput value={r.months} onChange={(months) => patchRecord(r.id, { months })} suffix="月" max={720} step={12} ariaLabel={`参保地 ${i + 1} 缴费月数`} />
+                          </Field>
+                          <Field label="个人账户金额">
+                            <NumberInput value={r.amount} onChange={(amount) => patchRecord(r.id, { amount })} prefix="¥" step={10000} ariaLabel={`参保地 ${i + 1} 个人账户金额`} />
+                          </Field>
+                          <Field label="最后缴费年月（留空 = 至今）" className="col-span-2">
+                            <div className="grid grid-cols-2 gap-2">
+                              <NumberInput
+                                value={r.lastYear}
+                                placeholder="如 2024"
+                                suffix="年"
+                                min={1980}
+                                max={2100}
+                                step={1}
+                                onChange={(v) => patchRecord(r.id, { lastYear: v > 0 ? v : undefined })}
+                                ariaLabel={`参保地 ${i + 1} 最后缴费年`}
+                              />
+                              <Select
+                                value={r.lastMonth ?? ""}
+                                onChange={(e) => patchRecord(r.id, { lastMonth: e.target.value ? Number(e.target.value) : undefined })}
+                                aria-label={`参保地 ${i + 1} 最后缴费月`}
+                              >
+                                <option value="">月</option>
+                                {MONTH_NAMES.map((n, mi) => (
+                                  <option key={mi} value={mi + 1}>
+                                    {n}
+                                  </option>
+                                ))}
+                              </Select>
+                            </div>
+                          </Field>
+                        </div>
+                        {filled && res?.base !== undefined && (
+                          <p className="mt-2 text-xs tabular-nums text-muted">
+                            反推基数约 {fmtMoney(res.base)}，指数 {res.index.toFixed(2)}（相对{rc.name}）
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                  {input.records.length < MAX_RECORDS && <Button onClick={addRecord}>＋ 加一个参保地</Button>}
+                  <a href="#pension-parts" className="text-xs text-accent-text hover:underline">
+                    个人账户与统筹的区别 ›
+                  </a>
+                </div>
+                <div className="mt-3">
+                  <Details summary="视同缴费年限（1990 年代工龄）" open={input.deemedYears > 0}>
+                    <div className="grid grid-cols-2 gap-3">
+                      <Field label="视同缴费年限">
+                        <NumberInput value={input.deemedYears} onChange={(deemedYears) => patch({ deemedYears })} suffix="年" max={40} step={1} />
+                      </Field>
+                      <Field label="过渡系数" hint="默认 1.2%">
+                        <NumberInput value={toPct(input.transitionCoef)} onChange={(v) => patch({ transitionCoef: v / 100 })} max={5} suffix="%" step={0.1} />
+                      </Field>
+                    </div>
+                  </Details>
+                </div>
+              </Card>
+
+              <Card tone="input">
+                <div className="mb-3 space-y-1.5">
+                  <p className="text-xs font-medium text-muted">估算假设</p>
+                  <Segmented
+                    label="估算假设"
+                    value={input.preset}
+                    onChange={(preset: AssumptionPreset) => {
+                      if (preset === "custom") return patch({ preset });
+                      const p = ASSUMPTION_PRESETS[preset];
+                      patch({ preset, wageGrowth: p.wageGrowth, accountRate: p.accountRate, inflation: p.inflation });
+                    }}
+                    options={[
+                      { value: "conservative", label: "保守" },
+                      { value: "neutral", label: "中性" },
+                      { value: "optimistic", label: "乐观" },
+                      ...(input.preset === "custom" ? [{ value: "custom" as const, label: "自定义" }] : []),
+                    ]}
                   />
-                </Field>
-                <Field label="个人账户记账利率" hint="全国统一公布：2023 年 3.97%、2024 年 2.62%、2025 年 1.5%">
-                  <NumberInput value={toPct(input.accountRate)} suffix="%" max={20} step={0.5} onChange={(v) => patch({ preset: "custom", accountRate: v / 100 })} />
-                </Field>
-                <Field label="物价年涨幅（通胀）" hint="近 20 年 CPI 平均约 2%。只用于换算「相当于今天的」，不影响实际发多少">
-                  <NumberInput value={toPct(input.inflation)} suffix="%" max={20} step={0.5} onChange={(v) => patch({ preset: "custom", inflation: v / 100 })} />
-                </Field>
-              </div>
-            </Details>
-          </Card>
+                </div>
+                <Details summary="细调假设（停缴年龄、增长率、利率、通胀）">
+                  <div className="grid grid-cols-2 gap-3">
+                    <Field label="缴到多少岁" hint="留空 = 缴到退休">
+                      <NumberInput value={input.stopAge} placeholder="缴到退休" suffix="岁" max={70} step={1} onChange={(v) => patch({ stopAge: v > 0 ? v : undefined })} />
+                    </Field>
+                    <Field label="社平年增长">
+                      <NumberInput
+                        value={input.wageGrowth === undefined ? undefined : toPct(input.wageGrowth)}
+                        placeholder={`默认 ${toPct(receiveRegion?.growth ?? DEFAULT_WAGE_GROWTH)}`}
+                        suffix="%"
+                        max={20}
+                        step={0.5}
+                        onChange={(v) => patch({ preset: "custom", wageGrowth: v > 0 ? v / 100 : undefined })}
+                      />
+                    </Field>
+                    <Field label="本人工资增长" hint="留空 = 同社平">
+                      <NumberInput
+                        value={input.salaryGrowth === undefined ? undefined : toPct(input.salaryGrowth)}
+                        placeholder={`默认 ${toPct(wageGrowth)}`}
+                        suffix="%"
+                        max={20}
+                        step={0.5}
+                        onChange={(v) => patch({ salaryGrowth: v > 0 ? v / 100 : undefined })}
+                      />
+                    </Field>
+                    <Field label="记账利率">
+                      <NumberInput value={toPct(input.accountRate)} suffix="%" max={20} step={0.5} onChange={(v) => patch({ preset: "custom", accountRate: v / 100 })} />
+                    </Field>
+                    <Field label="物价年涨幅" hint="仅用于折合今天">
+                      <NumberInput value={toPct(input.inflation)} suffix="%" max={20} step={0.5} onChange={(v) => patch({ preset: "custom", inflation: v / 100 })} />
+                    </Field>
+                  </div>
+                </Details>
+              </Card>
+            </>
+          )}
         </div>
 
         {/* 结果 */}
@@ -825,22 +901,13 @@ export function PensionTool() {
                 <ExampleBadge storageKeys={["cn-tax-pension-v1", "cn-tax-profile-v1"]} enabled={!fromShare} />
               </span>
             }
-            action={dateText ? <span className="text-xs text-muted">{dateText}</span> : undefined}
+            action={
+              <a href="#pension-parts" className="text-xs text-accent-text hover:underline">
+                计算口径 ›
+              </a>
+            }
           >
             {summaryBody}
-            <div className="mt-3">
-              <Details summary="养老金是怎么发的？「相当于今天的」是什么意思">
-                <ul className="list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-ink">
-                  <li>退休那个月，社保按当时的计发基数、你的缴费年限和指数、个人账户余额，算出第一个月发多少——上面的大数字就是这个，是真正打到卡上的钱。</li>
-                  <li>之后每年国家统一上调一次基本养老金（近几年在 2%–3% 左右），这里没算退休后的上调，所以越往后实际领到的会比首月更多。</li>
-                  <li>「相当于今天的」只是把 {ret.year} 年的钱按每年物价上涨 {pctText(input.inflation)} 换算成现在的购买力，方便和你现在的工资比，不影响实际发多少。比如今天 100 元的东西，按每年涨 {pctText(input.inflation)}，{ret.year - today.year} 年后要 {Math.round(100 * Math.pow(1 + input.inflation, ret.year - today.year))} 元左右。</li>
-                  <li>为什么物价按每年 2%：国家统计局的居民消费价格指数（CPI）近 20 年平均每年涨 2% 左右。中性假设里平均工资每年也涨 2%，两者相同时，「相当于今天的」就约等于「按今天的工资水平算能拿多少」。</li>
-                  <li>
-                    计发基数是什么、为什么每年涨：它基本就是退休城市上一年职工的月平均工资，每年公布一次，跟着工资涨。比如北京：2022 年 11,082 元，2024 年 11,883 元，2025 年 12,049 元。退休时按那一年的值算，所以要往后推算；它只决定退休第一个月发多少，退休后的上调是国家每年统一宣布的。
-                  </li>
-                </ul>
-              </Details>
-            </div>
           </Card>
 
           <Card
@@ -865,36 +932,22 @@ export function PensionTool() {
         </div>
       </div>
 
-      <Card title="换个地方退休，每月差多少" subtitle="缴费记录不变，只换退休城市（按每月合计从高到低）" className="mt-5">
-        {tableBody(false)}
-        <div className="mt-4 space-y-3 border-t border-line pt-4">
-          <Details summary="为什么不同地方差这么多">
-            <ul className="list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-ink">
-              <li>
-                基础养老金 =（<b className="font-semibold">领取地</b>计发基数 + 本人指数化月平均缴费工资）÷ 2 × 缴费年限 × 1%。前一半完全看领取地的平均工资水平；个人账户养老金只看账户余额和计发月数，在哪领都一样。
-              </li>
-              <li>
-                在别处领时，按国办发〔2009〕66 号第七条，你各年度的缴费工资要按<b className="font-semibold">领取地</b>对应年度的平均工资重新折算指数：同样的工资，在平均工资低的地方折出的指数更高（这里封顶 3），在平均工资高的地方折出的指数更低。所以从高工资城市回低计发基数的地方领，少的主要是「计发基数」那一半；反过来去高计发基数的地方领，指数会被摊薄。
-              </li>
-              <li>计发基数每年随当地平均工资调整，所以越晚退休、地区间的差距越大（这里按假设的增长率外推）。</li>
-              <li>表里的折算用两地计发基数之比近似；各地经办对外地缴费年份的折算口径不完全一样，以领取地社保经办机构核定为准。</li>
-            </ul>
-          </Details>
-          <div id="receive-rules" className="scroll-mt-24">
-          <Details summary="领取地能自己选吗">
-            <div className="space-y-2 text-sm leading-relaxed text-ink">
-              <p>按《城镇企业职工基本养老保险关系转移接续暂行办法》（国办发〔2009〕66 号），退休时在哪领取待遇，大致这样定：</p>
-              <ol className="list-decimal space-y-1.5 pl-5">
-                <li>养老保险关系在户籍所在地的，在户籍地领取；</li>
-                <li>不在户籍地、但在最后参保地累计缴费满 10 年的，在最后参保地领取；</li>
-                <li>不在户籍地、最后参保地不满 10 年的，转回上一个缴费满 10 年的参保地领取；</li>
-                <li>在各地累计缴费都不满 10 年的，转回户籍地领取。</li>
-              </ol>
-              <p className="text-muted">具体以当地社保经办机构为准。</p>
-            </div>
-          </Details>
+      <Card
+        title="换个地方退休，每月差多少"
+        subtitle="缴费记录不变，只换退休城市（按每月合计从高到低）"
+        action={
+          <div className="flex items-center gap-3 text-xs">
+            <a href="#pension-diff" className="text-accent-text hover:underline">
+              为什么差这么多 ›
+            </a>
+            <a href="#receive-rules" className="text-accent-text hover:underline">
+              领取地规则 ›
+            </a>
           </div>
-        </div>
+        }
+        className="mt-5"
+      >
+        {tableBody(false)}
       </Card>
       <p className="mt-4 text-xs leading-relaxed text-muted">
         数据：计发基数为各省最新公布值（{yearText} 年度）。{city.name}工作 · {CATEGORY_NAME[input.category]} · {input.birthYear} 年 {input.birthMonth} 月出生 · 算你自己的：{host}

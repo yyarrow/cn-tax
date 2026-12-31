@@ -286,7 +286,11 @@ export function App() {
                 </div>
               }
             >
-              <Timeline segments={profile.segments} currentMonth={currentMonth} />
+              <Timeline
+                segments={profile.segments}
+                currentMonth={currentMonth}
+                onChangeRange={(segId, startMonth, endMonth) => patchSegment(segId, { startMonth, endMonth })}
+              />
               <div className="mt-4 space-y-3">
                 {profile.segments.map((s, i) => (
                   <SegmentEditor
@@ -311,6 +315,7 @@ export function App() {
               onChange={patchDeductions}
               taxable={hasIncome ? result.annual.taxable : undefined}
               rentTierDefault={city.rentTier}
+              allowSettlementOnly={showFull}
             />
           </Card>
 

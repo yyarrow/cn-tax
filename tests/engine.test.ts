@@ -249,3 +249,51 @@ describe("Offer 对比", () => {
     expect(c.results[1].profile.segments[0].monthOverrides?.[1]).toBe(50000);
   });
 });
+
+describe("专项附加扣除：汇算时补报（settlementOnly）", () => {
+  it("租房未在单位预扣 → 预扣按无租房算，汇算全额扣，退税 = 租房扣除额 × 边际税率", () => {
+    const withMonthly = profile({
+      segments: [seg({ monthlySalary: 25000 })],
+      deductions: { ...baseDeductions, housing: "rent", rentTier: 1 },
+    });
+    const withSettleOnly = profile({
+      segments: [seg({ monthlySalary: 25000 })],
+      deductions: { ...baseDeductions, housing: "rent", rentTier: 1, settlementOnly: { housing: true } },
+    });
+    const noRent = profile({
+      segments: [seg({ monthlySalary: 25000 })],
+      deductions: { ...baseDeductions },
+    });
+    const rMonthly = computeAll(withMonthly, 12);
+    const rSettle = computeAll(withSettleOnly, 12);
+    const rNoRent = computeAll(noRent, 12);
+    // 全年应纳税额两者一致
+    expect(rSettle.annual.totalTax).toBeCloseTo(rMonthly.annual.totalTax, 2);
+    // 预扣税额等于没报租房时的预扣
+    expect(rSettle.annual.withheld).toBeCloseTo(rNoRent.annual.withheld, 2);
+    // 汇算退税 = 无租房全年税 − 有租房全年税（在 20% 档约 1500 × 12 × 20% = 3600）
+    const expectedRefund = rNoRent.annual.totalTax - rMonthly.annual.totalTax;
+    expect(rSettle.annual.settlement).toBeCloseTo(-expectedRefund, 2);
+    expect(-rSettle.annual.settlement).toBeGreaterThan(1800);
+  });
+
+  it("部分未申报（租房单位已扣、赡养老人汇算补报）准确拆分", () => {
+    const p = profile({
+      segments: [seg({ monthlySalary: 30000 })],
+      deductions: {
+        ...baseDeductions,
+        housing: "rent",
+        rentTier: 1,
+        elderly: "only",
+        settlementOnly: { elderly: true },
+      },
+    });
+    const r = computeAll(p, 12);
+    // 1 月预扣里只扣了租房 1500，没扣赡养老人 3000
+    expect(r.rows[0].entries[0].sad).toBe(1500);
+    // 全年汇算扣了 (1500 + 3000) × 12 = 54000
+    expect(r.annual.sadAnnual).toBe(54000);
+    // 汇算预计退税（负数）
+    expect(r.annual.settlement).toBeLessThan(-3000);
+  });
+});

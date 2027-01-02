@@ -8,6 +8,7 @@ import {
   baseFromNet,
   baseFromPensionDeduction,
   estimatePension,
+  flexBreakeven,
   minContributionMonths,
   pensionScenarios,
   regionForCity,
@@ -621,5 +622,78 @@ describe("pensionScenarios · 续交", () => {
     expect(lastOn.flexCost).toBeUndefined();
     expect(lastOn.total).toBeCloseTo(off.stop[off.stop.length - 1].total, 8);
     expect(off.stop.every((p) => p.withoutFlex === undefined && p.flexCost === undefined)).toBe(true);
+  });
+});
+
+describe("flexBreakeven 弹性退休累计领取回本点", () => {
+  it("早退先领 36 个月，晚退每月多领时准确算出追平年龄（参数顺序无关）", () => {
+    const a = {
+      key: "a",
+      label: "60 岁",
+      ageMonths: 60 * 12,
+      retire: { year: 2050, month: 6 },
+      basic: 2500,
+      personal: 1500,
+      transitional: 0,
+      total: 4000,
+      totalToday: 4000,
+      meetsMinimum: true,
+    };
+    const b = {
+      key: "b",
+      label: "63 岁",
+      ageMonths: 63 * 12,
+      retire: { year: 2053, month: 6 },
+      basic: 3000,
+      personal: 2000,
+      transitional: 0,
+      total: 5000,
+      totalToday: 5000,
+      meetsMinimum: true,
+    };
+    // 先领 36 × 4000 = 144000，每月追回 1000 → 需 144 个月（12 年），63 + 12 = 75 岁
+    const res1 = flexBreakeven(a, b);
+    const res2 = flexBreakeven(b, a);
+    expect(res1).toEqual(res2);
+    expect(res1).toMatchObject({
+      gapMonths: 36,
+      headStartToday: 144000,
+      monthlyDiffToday: 1000,
+      catchupMonths: 144,
+      crossoverAgeYears: 75,
+      crossoverAgeRemMonths: 0,
+    });
+  });
+
+  it("真实场景下法定退休与提前/延迟 3 年均给出合理回本年龄", () => {
+    const { flex } = pensionScenarios(flat, oneRegion, "x");
+    const early = flex[0]; // 60 岁
+    const statutory = flex.find((p) => p.isStatutory)!; // 63 岁
+    const late = flex[flex.length - 1]; // 66 岁
+    const bEarly = flexBreakeven(early, statutory);
+    const bLate = flexBreakeven(statutory, late);
+    expect(bEarly).toBeDefined();
+    expect(bLate).toBeDefined();
+    expect(bEarly!.crossoverAgeYears).toBeGreaterThan(68);
+    expect(bEarly!.crossoverAgeYears).toBeLessThan(95);
+    expect(bLate!.crossoverAgeYears).toBeGreaterThan(bEarly!.crossoverAgeYears);
+  });
+
+  it("不满足最低缴费年限、同年龄或晚退未多领时返回 undefined", () => {
+    const base = {
+      key: "x",
+      label: "60 岁",
+      ageMonths: 60 * 12,
+      retire: { year: 2050, month: 6 },
+      basic: 2000,
+      personal: 1000,
+      transitional: 0,
+      total: 3000,
+      totalToday: 3000,
+      meetsMinimum: true,
+    };
+    expect(flexBreakeven(base, { ...base })).toBeUndefined();
+    expect(flexBreakeven({ ...base, meetsMinimum: false }, { ...base, ageMonths: 63 * 12, totalToday: 4000 })).toBeUndefined();
+    expect(flexBreakeven(base, { ...base, ageMonths: 63 * 12, totalToday: 3000 })).toBeUndefined();
   });
 });

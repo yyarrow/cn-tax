@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { fmtYearsMonths, type ScenarioPoint } from "@/lib/pension";
+import { flexBreakeven, fmtAgeYM, fmtYearsMonths, type FlexBreakeven, type ScenarioPoint } from "@/lib/pension";
 import { fmtMoney } from "@/lib/format";
 import { useArmed } from "@/lib/useArmed";
 import { FlexSummary } from "./FlexSummary";
@@ -31,6 +31,85 @@ function SeriesDot({ color, children }: { color: string; children: string }) {
       <i className="h-2.5 w-2.5 rounded-sm" style={{ background: color }} />
       {children}
     </span>
+  );
+}
+
+/** 弹性退休累计领取回本对比卡片 + 迷你交叉曲线 */
+function FlexBreakevenBox({ data, focusIsEarly }: { data: FlexBreakeven; focusIsEarly: boolean }) {
+  const crossAgeText = fmtAgeYM(data.crossoverAgeYears, data.crossoverAgeRemMonths);
+  const startAge = data.earlierAgeMonths / 12;
+  const laterAge = data.laterAgeMonths / 12;
+  const crossAge = data.crossoverAgeMonths / 12;
+  const endAge = Math.max(88, Math.min(100, Math.ceil(crossAge) + 5));
+  const showDot = crossAge <= endAge;
+
+  const cumEarlier = (age: number) => Math.max(0, (age - startAge) * 12) * data.earlierMonthlyToday;
+  const cumLater = (age: number) => Math.max(0, (age - laterAge) * 12) * data.laterMonthlyToday;
+  const maxCum = Math.max(cumEarlier(endAge), cumLater(endAge), 1);
+
+  const cw = 360;
+  const ch = 104;
+  const pL = 8;
+  const pR = 12;
+  const pT = 18;
+  const pB = 20;
+  const xOf = (age: number) => pL + ((age - startAge) / Math.max(1, endAge - startAge)) * (cw - pL - pR);
+  const yOf = (val: number) => pT + (1 - val / maxCum) * (ch - pT - pB);
+
+  const earlyPath = `M ${xOf(startAge).toFixed(1)} ${yOf(0).toFixed(1)} L ${xOf(endAge).toFixed(1)} ${yOf(cumEarlier(endAge)).toFixed(1)}`;
+  const latePath = `M ${xOf(laterAge).toFixed(1)} ${yOf(0).toFixed(1)} L ${xOf(endAge).toFixed(1)} ${yOf(cumLater(endAge)).toFixed(1)}`;
+  const dotX = xOf(Math.min(crossAge, endAge));
+  const dotY = yOf(cumLater(Math.min(crossAge, endAge)));
+  const dotAnchor = dotX > cw * 0.7 ? "end" : dotX < cw * 0.28 ? "start" : "middle";
+
+  return (
+    <div className="mt-3 rounded-xl border border-line bg-paper/70 px-3.5 py-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <span className="text-xs font-medium text-ink">
+          累计领取回本测算（{data.earlierLabel} vs {data.laterLabel}）
+        </span>
+        <span className="text-sm font-semibold tabular-nums text-accent-text">
+          {crossAge > 100 ? "超 100 岁才追平" : `约 ${crossAgeText}追平`}
+        </span>
+      </div>
+      <p className="mt-1 text-xs leading-relaxed tabular-nums text-muted">
+        {focusIsEarly
+          ? `提前到 ${data.earlierLabel}先领 ${fmtYearsMonths(data.gapMonths)}（按今日购买力累计先拿约 ${fmtMoney(data.headStartToday)}）；${data.laterLabel}起领后每月多领 ${fmtMoney(data.monthlyDiffToday)}，需连领 ${fmtYearsMonths(data.catchupMonths)} 才追平累计总额。`
+          : `推迟到 ${data.laterLabel}前 ${fmtYearsMonths(data.gapMonths)}少领约 ${fmtMoney(data.headStartToday)}（今日购买力）；起领后每月多领 ${fmtMoney(data.monthlyDiffToday)}，需连领 ${fmtYearsMonths(data.catchupMonths)}（到 ${crossAgeText}）回本反超。`}
+      </p>
+      <div className="mt-2">
+        <svg viewBox={`0 0 ${cw} ${ch}`} className="w-full max-w-md" role="img" aria-label={`累计领取对比：${data.earlierLabel}与${data.laterLabel}约在${crossAgeText}追平`}>
+          <line x1={pL} x2={cw - pR} y1={ch - pB} y2={ch - pB} stroke="var(--line)" />
+          {showDot && <line x1={dotX} x2={dotX} y1={dotY} y2={ch - pB} stroke="var(--accent)" strokeDasharray="3 3" strokeOpacity={0.6} />}
+          <path d={earlyPath} fill="none" stroke="var(--series-social)" strokeWidth={2} />
+          <path d={latePath} fill="none" stroke="var(--accent)" strokeWidth={2} />
+          {showDot && (
+            <>
+              <circle cx={dotX} cy={dotY} r={4} fill="var(--accent)" stroke="white" strokeWidth={1.5} />
+              <text x={dotX} y={Math.max(11, dotY - 7)} textAnchor={dotAnchor} fontSize={10.5} fontWeight={600} fill="var(--accent-text)">
+                {Math.round(crossAge)}岁追平
+              </text>
+            </>
+          )}
+          <text x={xOf(startAge)} y={ch - 5} textAnchor="start" fontSize={10} fill="var(--muted)">
+            {Math.floor(startAge)}岁
+          </text>
+          <text x={xOf(laterAge)} y={ch - 5} textAnchor="middle" fontSize={10} fill="var(--muted)">
+            {Math.floor(laterAge)}岁
+          </text>
+          <text x={xOf(endAge)} y={ch - 5} textAnchor="end" fontSize={10} fill="var(--muted)">
+            {endAge}岁
+          </text>
+        </svg>
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
+          <span className="inline-flex items-center gap-3">
+            <SeriesDot color="var(--series-social)">{`${data.earlierLabel}累计`}</SeriesDot>
+            <SeriesDot color="var(--accent)">{`${data.laterLabel}累计`}</SeriesDot>
+          </span>
+          <span>仅比累计养老金（今日购买力），不含晚退期间工资与缴费</span>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -97,6 +176,7 @@ export function ScenarioChart({
   const defaultFocus = points.findIndex((p) => !p.isCurrent);
   const focusIdx = active ?? (defaultFocus >= 0 ? defaultFocus : currentIdx);
   const focus = focusIdx >= 0 ? points[focusIdx] : undefined;
+  const breakeven = mode === "flex" && focus && current && focus !== current ? flexBreakeven(focus, current) : undefined;
   const hasGray = points.some((p) => !p.meetsMinimum);
 
   const retireText = (p: ScenarioPoint) => `${p.retire.year} 年 ${p.retire.month} 月`;
@@ -285,6 +365,7 @@ export function ScenarioChart({
         )}
         <p className="text-xs leading-relaxed text-muted">{note}</p>
       </div>
+      {breakeven && focus && current && <FlexBreakevenBox data={breakeven} focusIsEarly={(focus.ageMonths ?? 0) < (current.ageMonths ?? 0)} />}
       {mode === "stop" && focus?.flexCost && <FlexSummary point={focus} cityName={cityName} />}
     </div>
   );

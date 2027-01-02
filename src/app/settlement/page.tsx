@@ -12,8 +12,8 @@ export const metadata: Metadata = {
   description: DESCRIPTION,
   keywords: ["汇算清缴退税", `${SETTLEMENT_YEAR} 年度汇算`, "个税退税", "个税退税怎么算", "换工作补税", "汇算清缴时间", "个税 App 退税"],
   alternates: { canonical: "/settlement" },
-  openGraph: { title: TITLE, description: DESCRIPTION, images: [{ url: "/og.png", width: 1200, height: 630 }] },
-  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, images: ["/og.png"] },
+  openGraph: { title: TITLE, description: DESCRIPTION },
+  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION },
 };
 
 export default function Page() {

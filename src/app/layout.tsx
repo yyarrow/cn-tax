@@ -36,13 +36,11 @@ export const metadata: Metadata = {
     siteName: SITE_NAME,
     title: `${TAX_YEAR} 个税计算器 · ${SITE_NAME}`,
     description: "填工作经历和月薪，算清全年个税、汇算退补、年终奖和期权怎么拿最省。免费，数据不上传。",
-    images: [{ url: "/og.png", width: 1200, height: 630, alt: SITE_NAME }],
   },
   twitter: {
     card: "summary_large_image",
     title: `${TAX_YEAR} 个税计算器 · ${SITE_NAME}`,
     description: "填工作经历和月薪，算清全年个税、汇算退补、年终奖和期权怎么拿最省。",
-    images: ["/og.png"],
   },
   robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 } },
   icons: { icon: "/icon.svg", apple: "/logo.png" },

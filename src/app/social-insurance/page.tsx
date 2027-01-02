@@ -12,8 +12,8 @@ export const metadata: Metadata = {
   description: DESCRIPTION,
   keywords: ["税后工资计算器", "五险一金计算器", "五险一金个人缴纳比例", `社保基数上限 ${DATA_YEAR}`, "公积金比例 12%", "到手工资反推", "税前税后工资"],
   alternates: { canonical: "/social-insurance" },
-  openGraph: { title: TITLE, description: DESCRIPTION, images: [{ url: "/og.png", width: 1200, height: 630 }] },
-  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, images: ["/og.png"] },
+  openGraph: { title: TITLE, description: DESCRIPTION },
+  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION },
 };
 
 export default function Page() {

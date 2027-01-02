@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Article, Hero, JsonLd, breadcrumbLd, faqLd, webAppLd } from "@/components/seo";
 import { FEATURED_CITIES, FEATURED_CITY_IDS, cityFaq, citySalaryTable, isFeaturedCity, pctLabel, peerCities, rentAmountOf } from "@/lib/citySeo";
+import { hasSalaryMatrixTier } from "@/lib/salarySeo";
 import { fmtMoney, fmtPct } from "@/lib/format";
 import { regionForCity } from "@/lib/pension";
 import { getCity } from "@/lib/tax";
@@ -34,8 +35,8 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
       `${city.name}月薪 2 万到手多少`,
     ],
     alternates: { canonical: `/city/${city.id}` },
-    openGraph: { title, description, images: [{ url: "/og.png", width: 1200, height: 630 }] },
-    twitter: { card: "summary_large_image", title, description, images: ["/og.png"] },
+    openGraph: { title, description },
+    twitter: { card: "summary_large_image", title, description },
   };
 }
 
@@ -174,7 +175,15 @@ export default async function CityPage({ params }: { params: Promise<{ id: strin
               <tbody className="divide-y divide-line">
                 {rows.map((r) => (
                   <tr key={r.gross} className="hover:bg-paper/60">
-                    <td className="py-2.5 pr-3 font-medium text-ink">{fmtMoney(r.gross)}</td>
+                    <td className="py-2.5 pr-3 font-medium text-ink">
+                      {hasSalaryMatrixTier(r.gross) ? (
+                        <Link href={`/salary/${r.gross}`} className="hover:text-accent-text hover:underline" title={`查看月薪 ${fmtMoney(r.gross)} 全国 30 城到手对比`}>
+                          {fmtMoney(r.gross)}
+                        </Link>
+                      ) : (
+                        fmtMoney(r.gross)
+                      )}
+                    </td>
                     <td className="py-2.5 pr-3 text-right text-muted">−{fmtMoney(r.socialMonthly)}</td>
                     <td className="py-2.5 pr-3 text-right text-good-text">+{fmtMoney(r.housingBilateral)}</td>
                     <td className="py-2.5 pr-3 text-right text-muted">−{fmtMoney(r.taxAvgMonthly)}</td>

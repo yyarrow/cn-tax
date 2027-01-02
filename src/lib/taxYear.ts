@@ -7,7 +7,7 @@
  * - settlementYearFor(now)：年度汇算在次年 3–6 月办理，1–6 月打开汇算页默认上一年度，7–12 月默认当年。
  */
 
-export const TAX_YEAR = 2026;
+export const TAX_YEAR = 2027;
 export const DATA_YEAR = 2026;
 /** 汇算专题页 metadata / Hero 使用的默认汇算年度（2026 H2 – 2027 H1 期间均为 2026） */
 export const SETTLEMENT_YEAR = 2026;

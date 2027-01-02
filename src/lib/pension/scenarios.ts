@@ -34,6 +34,59 @@ export interface PensionScenarios {
   stop: ScenarioPoint[];
 }
 
+/** 弹性提前 / 延迟退休的累计领取回本测算（按今日购买力 totalToday 对比） */
+export interface FlexBreakeven {
+  earlierLabel: string;
+  earlierAgeMonths: number;
+  earlierMonthlyToday: number;
+  laterLabel: string;
+  laterAgeMonths: number;
+  laterMonthlyToday: number;
+  /** 早退多领的月数 */
+  gapMonths: number;
+  /** 早退在晚退起领前先拿到的累计金额（今日购买力） */
+  headStartToday: number;
+  /** 晚退每月多领的金额（今日购买力） */
+  monthlyDiffToday: number;
+  /** 晚退起领后追平累计总额所需月数 */
+  catchupMonths: number;
+  /** 累计领取总额追平时的年龄（总月数） */
+  crossoverAgeMonths: number;
+  crossoverAgeYears: number;
+  crossoverAgeRemMonths: number;
+}
+
+/**
+ * 计算两个不同退休年龄方案的累计领取回本点（按今日购买力 totalToday 折算）。
+ * 任一方案不满足最低缴费年限、年龄相同或晚退未比早退每月多领时返回 undefined。
+ */
+export function flexBreakeven(a: ScenarioPoint, b: ScenarioPoint): FlexBreakeven | undefined {
+  if (!a.meetsMinimum || !b.meetsMinimum) return undefined;
+  if (a.ageMonths === undefined || b.ageMonths === undefined || a.ageMonths === b.ageMonths) return undefined;
+  const [earlier, later] = a.ageMonths < b.ageMonths ? [a, b] : [b, a];
+  const gapMonths = later.ageMonths! - earlier.ageMonths!;
+  const monthlyDiffToday = later.totalToday - earlier.totalToday;
+  if (gapMonths <= 0 || monthlyDiffToday <= 0.5 || earlier.totalToday <= 0) return undefined;
+  const headStartToday = earlier.totalToday * gapMonths;
+  const catchupMonths = Math.ceil(headStartToday / monthlyDiffToday);
+  const crossoverAgeMonths = later.ageMonths! + catchupMonths;
+  return {
+    earlierLabel: earlier.label,
+    earlierAgeMonths: earlier.ageMonths!,
+    earlierMonthlyToday: earlier.totalToday,
+    laterLabel: later.label,
+    laterAgeMonths: later.ageMonths!,
+    laterMonthlyToday: later.totalToday,
+    gapMonths,
+    headStartToday,
+    monthlyDiffToday,
+    catchupMonths,
+    crossoverAgeMonths,
+    crossoverAgeYears: Math.floor(crossoverAgeMonths / 12),
+    crossoverAgeRemMonths: crossoverAgeMonths % 12,
+  };
+}
+
 /** 弹性退休的年龄偏移（月）：法定 −3 年到 +3 年，每年一档 */
 const FLEX_OFFSETS = [-36, -24, -12, 0, 12, 24, 36];
 /** 停缴情景最多画这么多个停缴点，超过就隔一年取一个 */

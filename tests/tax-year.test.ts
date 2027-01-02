@@ -34,9 +34,11 @@ describe("taxYear 年度逻辑", () => {
   });
 
   it("isStaleTaxYear 识别落后存档年份", () => {
-    expect(isStaleTaxYear(2026, new Date(2026, 11, 19))).toBe(false);
+    expect(isStaleTaxYear(TAX_YEAR, new Date(TAX_YEAR, 0, 1))).toBe(false);
+    expect(isStaleTaxYear(TAX_YEAR - 1, new Date(TAX_YEAR, 0, 1))).toBe(true);
     expect(isStaleTaxYear(2025, new Date(2026, 11, 19))).toBe(true);
     expect(isStaleTaxYear(2026, new Date(2027, 0, 1))).toBe(true);
     expect(isStaleTaxYear(2027, new Date(2027, 0, 1))).toBe(false);
+    expect(isStaleTaxYear(2027, new Date(2028, 0, 1))).toBe(true);
   });
 });

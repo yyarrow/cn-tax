@@ -12,8 +12,8 @@ export const metadata: Metadata = {
   description: DESCRIPTION,
   keywords: ["年终奖计算器", "年终奖个税", "年终奖单独计税", "年终奖并入综合所得", "年终奖 36000 陷阱", "年终奖陷阱区间", "年终奖税率表"],
   alternates: { canonical: "/bonus" },
-  openGraph: { title: TITLE, description: DESCRIPTION, images: [{ url: "/og.png", width: 1200, height: 630 }] },
-  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, images: ["/og.png"] },
+  openGraph: { title: TITLE, description: DESCRIPTION },
+  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION },
 };
 
 export default function Page() {

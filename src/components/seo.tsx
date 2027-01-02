@@ -3,6 +3,7 @@ import { Fragment, type ReactNode } from "react";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 import { DATA_YEAR, TAX_YEAR } from "@/lib/taxYear";
 import { FEATURED_CITIES } from "@/lib/citySeo";
+import { SALARY_MATRIX_TIERS } from "@/lib/salarySeo";
 import { FeedbackButton } from "./FeedbackButton";
 
 /** 分三组：两个主计算器 / 专题工具 / Offer 对比；桌面端组之间有细分隔线 */
@@ -139,6 +140,17 @@ function RelatedTools({ current }: { current?: string }) {
         <Link href="/social-base" className="font-medium text-accent-text hover:underline">
           全部 369 城 →
         </Link>
+      </div>
+      <div className="mt-2.5 border-t border-line pt-2.5 text-xs leading-relaxed text-muted">
+        <span className="font-medium text-ink">按月薪查全国到手：</span>
+        {SALARY_MATRIX_TIERS.map((t, i) => (
+          <Fragment key={t.slug}>
+            {i > 0 && <span className="mx-1.5 text-line">/</span>}
+            <Link href={`/salary/${t.slug}`} className="hover:text-accent-text hover:underline">
+              月薪 {t.label}
+            </Link>
+          </Fragment>
+        ))}
       </div>
     </nav>
   );
